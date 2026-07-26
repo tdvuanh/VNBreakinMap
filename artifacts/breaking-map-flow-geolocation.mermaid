@@ -1,0 +1,32 @@
+flowchart TD
+    A[Người dùng ở màn Bản đồ / Danh sách] --> B["Bấm nút 'Định vị tôi'"]
+    B --> C{Lần đầu xin quyền<br/>trong phiên?}
+
+    C -->|Có| D[Hiện modal giải thích lý do<br/>+ cam kết không lưu trữ]
+    D --> E{Người dùng chọn?}
+    E -->|Để sau| A
+    E -->|Đồng ý| F[Gọi Geolocation API<br/>của trình duyệt]
+
+    C -->|Không, đã đồng ý trước đó| F
+
+    F --> G[Trình duyệt hiện popup<br/>xin quyền định vị]
+    G --> H{Người dùng<br/>cho phép?}
+
+    H -->|Từ chối| I["Toast: đã từ chối quyền vị trí<br/>(gợi ý bật lại trong cài đặt)"]
+    I --> A
+
+    H -->|Cho phép| J[Nhận toạ độ lat, lng]
+    J --> K{Lấy toạ độ<br/>thành công?}
+
+    K -->|Lỗi / timeout /<br/>không hỗ trợ| L[Toast lỗi định vị<br/>Fallback về center mặc định TP.HCM]
+    L --> A
+
+    K -->|Thành công| M[Hiện chấm xanh vị trí<br/>trên bản đồ + pan/zoom tới đó]
+    M --> N[Tính khoảng cách Haversine<br/>tới từng địa điểm đã duyệt]
+    N --> O{Có địa điểm nào<br/>gần khu vực không?}
+
+    O -->|Không| P["Hiện gợi ý: chưa có dữ liệu<br/>ở khu vực này"]
+    P --> R[Kết thúc]
+
+    O -->|Có| Q[Sắp xếp danh sách gần → xa<br/>+ hiện nhãn khoảng cách trên mỗi thẻ]
+    Q --> R[Kết thúc — vị trí chỉ lưu tạm<br/>trong client state, không gửi lên server]

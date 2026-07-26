@@ -17,3 +17,26 @@ html, body {
 }
 
 .mapboxgl-ctrl-logo { opacity: .6; }
+
+/* Chấm "vị trí của bạn" trên bản đồ (tính năng Định vị tôi) */
+.user-location-dot {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 3px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.user-location-dot::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+  background: rgba(37, 99, 235, 0.25);
+  animation: user-location-pulse 1.8s ease-out infinite;
+}
+@keyframes user-location-pulse {
+  0% { transform: scale(0.4); opacity: 0.8; }
+  100% { transform: scale(1.6); opacity: 0; }
+}

@@ -4,15 +4,19 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Plus, List, Map as MapIcon } from "lucide-react";
 import { useStore } from "@/lib/store";
+import { haversineKm } from "@/lib/geo";
 import MapView from "@/components/MapView";
 import LocationCard from "@/components/LocationCard";
 import BottomTabBar from "@/components/BottomTabBar";
+import LocateMeButton from "@/components/LocateMeButton";
 
 export default function HomePage() {
   const { locations } = useStore();
   const router = useRouter();
   const [tab, setTab] = useState<"map" | "list">("map");
   const [query, setQuery] = useState("");
+  // UC-06: vị trí hiện tại — chỉ giữ tạm trong state client, không lưu Supabase.
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
 
   const approved = useMemo(
     () => locations.filter((l) => l.status === "approved"),
@@ -21,14 +25,21 @@ export default function HomePage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return approved;
-    return approved.filter(
-      (l) =>
-        l.name.toLowerCase().includes(q) ||
-        l.city.toLowerCase().includes(q) ||
-        l.floorType.toLowerCase().includes(q),
+    const base = !q
+      ? approved
+      : approved.filter(
+          (l) =>
+            l.name.toLowerCase().includes(q) ||
+            l.city.toLowerCase().includes(q) ||
+            l.floorType.toLowerCase().includes(q),
+        );
+
+    if (!userLocation) return base;
+    // Sắp xếp gần → xa theo vị trí hiện tại của người dùng.
+    return [...base].sort(
+      (a, b) => haversineKm(userLocation, a) - haversineKm(userLocation, b),
     );
-  }, [approved, query]);
+  }, [approved, query, userLocation]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -52,23 +63,26 @@ export default function HomePage() {
           />
         </div>
 
-        <div className="mt-2.5 flex h-9 rounded-full border border-border bg-surface-soft p-1">
-          <button
-            onClick={() => setTab("map")}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-full text-[11.5px] font-bold ${
-              tab === "map" ? "bg-accent text-white" : "text-ink-mute"
-            }`}
-          >
-            <MapIcon size={13} /> Bản đồ
-          </button>
-          <button
-            onClick={() => setTab("list")}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-full text-[11.5px] font-bold ${
-              tab === "list" ? "bg-accent text-white" : "text-ink-mute"
-            }`}
-          >
-            <List size={13} /> Danh sách
-          </button>
+        <div className="mt-2.5 flex items-center gap-2">
+          <div className="flex h-9 flex-1 rounded-full border border-border bg-surface-soft p-1">
+            <button
+              onClick={() => setTab("map")}
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-full text-[11.5px] font-bold ${
+                tab === "map" ? "bg-accent text-white" : "text-ink-mute"
+              }`}
+            >
+              <MapIcon size={13} /> Bản đồ
+            </button>
+            <button
+              onClick={() => setTab("list")}
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-full text-[11.5px] font-bold ${
+                tab === "list" ? "bg-accent text-white" : "text-ink-mute"
+              }`}
+            >
+              <List size={13} /> Danh sách
+            </button>
+          </div>
+          <LocateMeButton onLocate={setUserLocation} active={!!userLocation} />
         </div>
       </div>
 
@@ -78,6 +92,7 @@ export default function HomePage() {
             <MapView
               locations={filtered}
               onSelect={(id) => router.push(`/locations/${id}`)}
+              userLocation={userLocation}
             />
             <button
               onClick={() => router.push("/submit")}
@@ -90,11 +105,17 @@ export default function HomePage() {
           <div className="h-full overflow-y-auto">
             {filtered.length === 0 && (
               <p className="mt-8 text-center text-[12px] text-ink-mute">
-                Không tìm thấy địa điểm phù hợp.
+                {userLocation && !query
+                  ? "Địa điểm gần bạn hiện chưa có dữ liệu ở khu vực này."
+                  : "Không tìm thấy địa điểm phù hợp."}
               </p>
             )}
             {filtered.map((loc) => (
-              <LocationCard key={loc.id} location={loc} />
+              <LocationCard
+                key={loc.id}
+                location={loc}
+                distanceKm={userLocation ? haversineKm(userLocation, loc) : undefined}
+              />
             ))}
           </div>
         )}

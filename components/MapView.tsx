@@ -13,6 +13,8 @@ interface MapViewProps {
   onPick?: (pos: { lat: number; lng: number }) => void;
   center?: [number, number];
   zoom?: number;
+  /** UC-06: vị trí hiện tại của người dùng (chỉ giữ tạm client-side) */
+  userLocation?: { lat: number; lng: number } | null;
 }
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
@@ -25,11 +27,13 @@ export default function MapView({
   onPick,
   center = [106.6917, 10.7877],
   zoom = 12,
+  userLocation = null,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const markersRef = useRef<mapboxgl.Marker[]>([]);
   const pickMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const userMarkerRef = useRef<mapboxgl.Marker | null>(null);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -103,14 +107,86 @@ export default function MapView({
     markersRef.current = [];
 
     locations.forEach((loc) => {
+      const photoUrl = loc.photos[0]?.url;
+      const initial = loc.name.trim().charAt(0).toUpperCase() || "?";
+
       const el = document.createElement("div");
-      el.style.width = "26px";
-      el.style.height = "26px";
-      el.style.borderRadius = "50% 50% 50% 0";
-      el.style.transform = "rotate(-45deg)";
-      el.style.background = "#ff7a1a";
-      el.style.boxShadow = "0 3px 8px rgba(0,0,0,.35)";
+      el.style.display = "flex";
+      el.style.flexDirection = "column";
+      el.style.alignItems = "center";
       el.style.cursor = "pointer";
+
+      const pill = document.createElement("div");
+      pill.style.display = "flex";
+      pill.style.alignItems = "center";
+      pill.style.gap = "6px";
+      pill.style.background = "#fff";
+      pill.style.borderRadius = "999px";
+      pill.style.padding = "3px 12px 3px 3px";
+      pill.style.boxShadow = "0 3px 10px rgba(0,0,0,.25)";
+      pill.style.border = "1px solid #e7e5e0";
+      pill.style.maxWidth = "160px";
+      pill.style.transition = "transform .15s ease";
+
+      const avatar = document.createElement("div");
+      avatar.style.width = "26px";
+      avatar.style.height = "26px";
+      avatar.style.borderRadius = "50%";
+      avatar.style.flexShrink = "0";
+      avatar.style.border = "2px solid #ff7a1a";
+      avatar.style.overflow = "hidden";
+      avatar.style.display = "flex";
+      avatar.style.alignItems = "center";
+      avatar.style.justifyContent = "center";
+      avatar.style.background = "#ff7a1a";
+      avatar.style.color = "#fff";
+      avatar.style.fontSize = "11px";
+      avatar.style.fontWeight = "800";
+
+      if (photoUrl) {
+        const img = document.createElement("img");
+        img.src = photoUrl;
+        img.alt = loc.name;
+        img.style.width = "100%";
+        img.style.height = "100%";
+        img.style.objectFit = "cover";
+        avatar.appendChild(img);
+      } else {
+        avatar.textContent = initial;
+      }
+
+      const label = document.createElement("span");
+      label.textContent = loc.name;
+      label.style.fontSize = "11px";
+      label.style.fontWeight = "700";
+      label.style.color = "#1a1a1a";
+      label.style.whiteSpace = "nowrap";
+      label.style.overflow = "hidden";
+      label.style.textOverflow = "ellipsis";
+
+      pill.appendChild(avatar);
+      pill.appendChild(label);
+
+      const tail = document.createElement("div");
+      tail.style.width = "0";
+      tail.style.height = "0";
+      tail.style.borderLeft = "5px solid transparent";
+      tail.style.borderRight = "5px solid transparent";
+      tail.style.borderTop = "6px solid #fff";
+      tail.style.marginTop = "-1px";
+      tail.style.filter = "drop-shadow(0 2px 1px rgba(0,0,0,.15))";
+
+      el.appendChild(pill);
+      el.appendChild(tail);
+
+      el.addEventListener("mouseenter", () => {
+        pill.style.transform = "scale(1.08)";
+        el.style.zIndex = "10";
+      });
+      el.addEventListener("mouseleave", () => {
+        pill.style.transform = "scale(1)";
+        el.style.zIndex = "0";
+      });
 
       const marker = new mapboxgl.Marker({ element: el, anchor: "bottom" })
         .setLngLat([loc.lng, loc.lat])
@@ -119,6 +195,34 @@ export default function MapView({
       markersRef.current.push(marker);
     });
   }, [locations, onSelect, pickable]);
+
+  // UC-06: hiện chấm "vị trí của bạn" + pan/zoom bản đồ về đó khi có vị trí mới.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!userLocation) {
+      userMarkerRef.current?.remove();
+      userMarkerRef.current = null;
+      return;
+    }
+
+    if (!userMarkerRef.current) {
+      const el = document.createElement("div");
+      el.className = "user-location-dot";
+      userMarkerRef.current = new mapboxgl.Marker({ element: el, anchor: "center" })
+        .setLngLat([userLocation.lng, userLocation.lat])
+        .addTo(map);
+    } else {
+      userMarkerRef.current.setLngLat([userLocation.lng, userLocation.lat]);
+    }
+
+    map.flyTo({
+      center: [userLocation.lng, userLocation.lat],
+      zoom: Math.max(map.getZoom(), 14),
+      speed: 1.2,
+    });
+  }, [userLocation]);
 
   if (!TOKEN) {
     return (
