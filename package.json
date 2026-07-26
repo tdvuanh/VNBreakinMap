@@ -1,0 +1,28 @@
+{
+  "name": "vnbreakinmap-demo",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "next": "15.5.22",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "mapbox-gl": "^3.27.0",
+    "lucide-react": "^0.469.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/node": "^22.9.0",
+    "@types/mapbox-gl": "^3.4.0",
+    "tailwindcss": "3.4.19",
+    "postcss": "^8.4.47",
+    "autoprefixer": "^10.4.20"
+  }
+}

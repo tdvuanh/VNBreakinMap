@@ -1,0 +1,19 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-inter: "Inter", -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-anton: "Anton", "Helvetica Neue", Arial, sans-serif;
+}
+
+html, body {
+  background: #fbfaf8;
+  color: #1a1a1a;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mapboxgl-ctrl-logo { opacity: .6; }

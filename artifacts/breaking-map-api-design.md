@@ -48,7 +48,13 @@ RLS đầy đủ nằm trong `breaking-map-schema.sql`. Tóm tắt map với 2 y
 
 > **Phát hiện khi thiết kế:** bản schema trước đó (`old.status = 'approved' and not is_admin()`) chỉ chặn được việc *sửa lại* bài đã approved — không chặn được việc 1 user tự PATCH thẳng `status: 'approved'` vào bài `pending` của chính họ. Đã sửa trigger trong `breaking-map-schema.sql` để chặn triệt để (xem diff). Đồng thời áp dụng luôn quyết định "sửa bài rejected cũng auto về pending" đã chốt ở câu hỏi trước.
 
-## 3. Điểm cần quyết định thêm (chưa chốt)
+## 3. Quyết định tech stack đã chốt (2026-07-26)
+
+- **Bản đồ: Mapbox** (không dùng Google Maps). Lý do: free tier ~50.000 lượt tải/tháng (Google sau tái cấu trúc giá 2026 chỉ còn ~28.500), không bắt buộc thẻ tín dụng để bắt đầu, overage rẻ hơn ($5/1.000 so với $7/1.000 của Google) — hợp mô hình free-first, chưa có doanh thu.
+- **SMS OTP: Provider nội địa VN qua Supabase Send SMS Hook** (không dùng Twilio trực tiếp). Lý do: Twilio tính ~$0,285/tin (~7.400đ) tới số VN, dễ bị nhà mạng lọc spam vì gửi từ số quốc tế. Hướng đã chọn: viết 1 Edge Function nhỏ làm webhook cho Send SMS Hook, gọi sang provider nội địa (VD SpeedSMS.vn — có sẵn brandname "Verify"/"Notify" dùng ngay, không cần đăng ký brandname riêng, giao ~10 giây). Việc này phát sinh thêm 1 Edge Function so với thiết kế ban đầu (trước đó giả định dùng thẳng provider built-in của Supabase).
+
+## 4. Điểm cần quyết định thêm (chưa chốt)
 
 - **Xoá tài khoản**: khi user xoá tài khoản, các `locations` họ đã đăng (đặc biệt bài `approved` đang hiển thị công khai) xử lý sao — giữ lại (ẩn danh submitted_by) hay xoá cascade theo? Ảnh hưởng UX cộng đồng (bài đang hữu ích nhưng người đăng đã rời đi). Cần bàn khi làm tính năng này.
-- **Rate limit OTP**: Supabase Auth có rate limit mặc định, nhưng nên xác nhận ngưỡng cụ thể (số lần gửi/verify trong bao lâu) khi cấu hình project thật.
+- **Rate limit OTP**: Supabase Auth có rate limit mặc định, nhưng nên xác nhận ngưỡng cụ thể (số lần gửi/verify trong bao lâu) khi cấu hình project thật — càng quan trọng hơn vì giờ tự viết Edge Function cho SMS Hook, cần tự chặn spam thay vì hoàn toàn dựa vào provider built-in.
+- **Chọn provider VN cụ thể**: mới chốt hướng "nội địa qua Send SMS Hook", chưa chốt chính thức SpeedSMS.vn hay provider khác (eSMS.vn, StringeeX, FPT SMS Brandname...) — cần so giá/độ ổn định thực tế trước khi đăng ký tài khoản.
