@@ -1,0 +1,36 @@
+stateDiagram-v2
+    [*] --> Pending: User đăng địa điểm mới
+
+    Pending --> Approved: [Admin] Duyệt
+    Pending --> Rejected: [Admin] Từ chối (kèm lý do)
+
+    Approved --> Pending: [User - chủ bài] Sửa thông tin (tự động)
+    Rejected --> Pending: [User - chủ bài] Sửa lại sau reject (tự động)
+
+    Approved --> Removed: [Admin hoặc chủ bài] Gỡ bài
+    Rejected --> Removed: [Chủ bài] Huỷ đăng
+
+    Removed --> [*]
+
+    note right of Approved
+        Public có thể "Report" khi Approved.
+        Report là bảng riêng (open/resolved/dismissed),
+        KHÔNG tự đổi status của location.
+        Admin xử lý report ("Under review" ở tầng report)
+        rồi tự quyết: dismiss report, hoặc chủ động
+        chuyển location sang Removed nếu vi phạm thật.
+        (1 user chỉ report 1 địa điểm đúng 1 lần - unique DB)
+    end note
+
+    note left of Pending
+        Trigger before_location_update tự động set lại
+        Pending khi chủ bài (không phải admin) sửa 1 địa
+        điểm đang ở Approved hoặc Rejected.
+        Admin sửa thì KHÔNG bị revert.
+    end note
+
+    note right of Removed
+        Trạng thái cuối - không có đường quay lại.
+        Muốn hiển thị lại phải tạo bài hoàn toàn MỚI.
+        (Giả định - báo lại nếu muốn cho phép khôi phục)
+    end note

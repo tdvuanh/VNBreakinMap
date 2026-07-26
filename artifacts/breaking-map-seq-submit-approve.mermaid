@@ -1,0 +1,59 @@
+sequenceDiagram
+    actor U as Người đăng (User)
+    participant App as PWA App
+    participant ST as Supabase Storage
+    participant DB as Supabase DB (Postgres + RLS)
+    actor A as Admin
+    actor P as Người xem (Public)
+
+    Note over U,App: Giả định user đã đăng nhập qua SĐT<br/>(xem sequence "Xác thực SĐT")
+
+    %% --- Submit ---
+    U->>App: Mở form "Đăng địa điểm mới"
+    U->>App: Nhập tên, mô tả, ghim vị trí,<br/>loại sàn (floor_type), giờ HĐ, ảnh
+    App->>ST: Upload ảnh
+    ST-->>App: URL ảnh
+    App->>DB: INSERT locations<br/>(status='pending', submitted_by=uid)
+    Note right of DB: RLS locations_insert_own:<br/>submitted_by = auth.uid()
+    DB-->>App: location_id
+    App->>DB: INSERT location_photos (location_id, url, sort_order)
+    DB-->>App: OK
+    App-->>U: "Đã gửi, chờ duyệt"
+
+    Note over A,DB: --- Admin duyệt bài (bất kỳ lúc nào) ---
+    A->>App: Mở màn "Admin duyệt bài"
+    App->>DB: SELECT locations WHERE status='pending'
+    DB-->>App: Danh sách chờ duyệt
+    App-->>A: Hiển thị danh sách + chi tiết + ảnh
+
+    alt Admin Approve
+        A->>App: Bấm "Duyệt"
+        App->>DB: UPDATE locations SET status='approved',<br/>reviewed_by=admin_id, reviewed_at=now()
+        Note right of DB: Trigger before_location_update:<br/>người sửa là admin -> không revert
+        App->>DB: INSERT approval_logs (action='approve')
+        DB-->>App: OK
+        App-->>U: (chưa có notify tự động - TODO khi làm notification)
+
+        Note over P: Địa điểm giờ pass RLS locations_select<br/>(status='approved')
+        P->>App: Xem bản đồ / danh sách
+        App->>DB: SELECT locations WHERE status='approved'
+        DB-->>App: Bao gồm địa điểm mới
+        App-->>P: Hiển thị công khai
+    else Admin Reject
+        A->>App: Bấm "Từ chối" + nhập lý do
+        App->>DB: UPDATE locations SET status='rejected'
+        App->>DB: INSERT approval_logs (action='reject', note=lý do)
+        DB-->>App: OK
+        App-->>U: Hiển thị lý do reject trong "Địa điểm của tôi"
+    end
+
+    opt User sửa lại địa điểm (đang approved HOẶC rejected)
+        U->>App: Sửa thông tin + Lưu
+        App->>DB: UPDATE locations SET ...(fields mới)
+        Note right of DB: Trigger before_location_update:<br/>OLD.status IN ('approved','rejected')<br/>AND người sửa KHÔNG phải admin<br/>=> new.status='pending', reviewed_by=null, reviewed_at=null<br/>(*) xem ghi chú bên dưới
+        DB-->>App: OK (status='pending')
+        App-->>U: "Đã lưu, chờ duyệt lại"
+        Note over P: Nếu trước đó approved -> địa điểm BIẾN MẤT<br/>khỏi bản đồ công khai tới khi admin duyệt lại
+    end
+
+    Note over U,DB: (*) Quyết định 2026-07-26: sửa lại sau khi bị REJECT<br/>cũng tự động quay về "pending" (mở rộng trigger hiện có,<br/>trước đó trigger chỉ xử lý case approved -> cần update SQL)

@@ -1,0 +1,21 @@
+# Node / Next.js (frontend PWA sẽ dùng sau)
+node_modules/
+.next/
+out/
+dist/
+
+# Env & secrets
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+
+# File thử nghiệm sinh ra khi debug git trong sandbox - xoá tay được, không ảnh hưởng gì
+_probe.txt

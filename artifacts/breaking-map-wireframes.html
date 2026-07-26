@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Wireframe - Breaking/Hiphop Map</title>
+<style>
+  :root {
+    --line: #8a8a8a;
+    --line-light: #cfcfcf;
+    --fill: #e8e8e8;
+    --fill-dark: #d4d4d4;
+    --text: #2a2a2a;
+    --text-mute: #7a7a7a;
+    --accent: #444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+    background: #f6f6f6;
+    color: var(--text);
+    margin: 0;
+    padding: 24px 16px 60px;
+  }
+  h1 { font-size: 18px; text-align: center; margin-bottom: 4px; }
+  p.sub { text-align: center; color: var(--text-mute); font-size: 12px; margin-top: 0; margin-bottom: 28px; }
+  .board {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    justify-content: center;
+  }
+  .frame-wrap { text-align: center; width: 250px; }
+  .frame-title { font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--accent); }
+  .frame {
+    width: 250px;
+    height: 500px;
+    border: 2px solid var(--line);
+    border-radius: 18px;
+    background: #fff;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .statusbar { height: 16px; border-bottom: 1px dashed var(--line-light); flex-shrink: 0; }
+  .topbar {
+    height: 40px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    font-size: 11px;
+    font-weight: 600;
+    flex-shrink: 0;
+    gap: 6px;
+  }
+  .icon { width: 16px; height: 16px; border: 1.5px solid var(--line); border-radius: 3px; flex-shrink: 0; }
+  .icon.round { border-radius: 50%; }
+  .searchbar {
+    margin: 8px 10px;
+    height: 26px;
+    border: 1px dashed var(--line);
+    border-radius: 13px;
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    font-size: 10px;
+    color: var(--text-mute);
+    flex-shrink: 0;
+  }
+  .maparea {
+    flex: 1;
+    background:
+      repeating-linear-gradient(0deg, var(--fill), var(--fill) 24px, var(--fill-dark) 25px),
+      repeating-linear-gradient(90deg, var(--fill), var(--fill) 24px, var(--fill-dark) 25px);
+    position: relative;
+    margin: 0 10px;
+    border: 1px solid var(--line-light);
+  }
+  .pin {
+    position: absolute;
+    width: 14px; height: 14px;
+    border: 2px solid var(--accent);
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    background: #fff;
+  }
+  .pin.me { border-color: #c0392b; }
+  .fab {
+    position: absolute;
+    bottom: 10px; right: 10px;
+    width: 34px; height: 34px;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    background: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 300;
+  }
+  .toggle-row {
+    display: flex; margin: 8px 10px 4px; flex-shrink: 0;
+    border: 1px solid var(--line); border-radius: 6px; overflow: hidden;
+  }
+  .toggle-row div { flex: 1; text-align: center; font-size: 10px; padding: 4px 0; }
+  .toggle-row div.active { background: var(--fill-dark); font-weight: 600; }
+  .toggle-row div:first-child { border-right: 1px solid var(--line); }
+  .list-item {
+    margin: 0 10px 8px;
+    border: 1px solid var(--line-light);
+    border-radius: 6px;
+    padding: 6px 8px;
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .thumb { width: 34px; height: 34px; background: var(--fill); border: 1px solid var(--line-light); flex-shrink: 0; }
+  .list-text { font-size: 9px; line-height: 1.4; }
+  .list-text .t1 { font-weight: 600; font-size: 10px; }
+  .badge {
+    display: inline-block;
+    font-size: 8px;
+    padding: 1px 5px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    margin-top: 2px;
+  }
+  .photo-hero { height: 130px; margin: 0 10px; background: var(--fill); border: 1px dashed var(--line); flex-shrink: 0; display:flex; align-items:center; justify-content:center; font-size: 10px; color: var(--text-mute); }
+  .detail-body { padding: 8px 10px; overflow-y: auto; }
+  .detail-title { font-size: 13px; font-weight: 700; margin: 6px 0 2px; }
+  .detail-sub { font-size: 10px; color: var(--text-mute); margin-bottom: 8px; }
+  .chip-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .chip { font-size: 8.5px; border: 1px solid var(--line); border-radius: 10px; padding: 2px 7px; }
+  .info-line { font-size: 9.5px; margin-bottom: 6px; display: flex; gap: 6px; }
+  .info-line .icon { margin-top: 1px; }
+  .btn {
+    border: 1.5px solid var(--accent);
+    border-radius: 6px;
+    text-align: center;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 8px 0;
+    margin: 8px 10px 4px;
+    flex-shrink: 0;
+  }
+  .btn.ghost { border-style: dashed; font-weight: 400; color: var(--text-mute); }
+  .btn.solid { background: var(--fill-dark); }
+  .form-field { margin: 0 10px 8px; flex-shrink: 0; }
+  .form-label { font-size: 9px; color: var(--text-mute); margin-bottom: 3px; }
+  .form-input { height: 24px; border: 1px solid var(--line); border-radius: 4px; }
+  .form-input.tall { height: 46px; }
+  .upload-box {
+    margin: 0 10px 8px;
+    height: 60px;
+    border: 1.5px dashed var(--line);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9.5px; color: var(--text-mute); flex-shrink: 0;
+  }
+  .minimap { margin: 0 10px 8px; height: 90px; background: var(--fill); border: 1px solid var(--line-light); flex-shrink: 0; position: relative; }
+  .row-between { display: flex; justify-content: space-between; align-items: center; }
+  .status-approved { color: #2e7d32; font-weight: 600; }
+  .status-pending { color: #b8860b; font-weight: 600; }
+  .status-rejected { color: #b03a2e; font-weight: 600; }
+  .tab-strip { display: flex; border-top: 1px solid var(--line); flex-shrink: 0; margin-top: auto; }
+  .tab-strip div { flex: 1; text-align: center; font-size: 8.5px; padding: 6px 0 4px; color: var(--text-mute); }
+  .tab-strip div.active { color: var(--text); font-weight: 700; }
+  .tab-strip .dot { width: 12px; height: 12px; border: 1.5px solid currentColor; border-radius: 3px; margin: 0 auto 2px; }
+  .approve-card {
+    margin: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 8px;
+    flex-shrink: 0;
+  }
+  .approve-actions { display: flex; gap: 6px; margin-top: 8px; }
+  .approve-actions .btn { flex: 1; margin: 0; padding: 5px 0; }
+</style>
+</head>
+<body>
+
+<h1>Wireframe — App tìm địa điểm tập Breaking/Hiphop</h1>
+<p class="sub">Low-fidelity · 5 màn hình chính · MVP</p>
+
+<div class="board">
+
+  <!-- 1. Map/List -->
+  <div class="frame-wrap">
+    <div class="frame-title">1. Bản đồ / Danh sách</div>
+    <div class="frame">
+      <div class="statusbar"></div>
+      <div class="topbar">
+        <div class="icon round"></div>
+        <span>Breaking Map VN</span>
+      </div>
+      <div class="searchbar">🔍 Tìm khu vực, tên địa điểm...</div>
+      <div class="toggle-row">
+        <div class="active">Bản đồ</div>
+        <div>Danh sách</div>
+      </div>
+      <div class="maparea">
+        <div class="pin me" style="top:45%;left:48%;"></div>
+        <div class="pin" style="top:20%;left:30%;"></div>
+        <div class="pin" style="top:60%;left:70%;"></div>
+        <div class="pin" style="top:75%;left:20%;"></div>
+        <div class="fab">+</div>
+      </div>
+      <div class="tab-strip">
+        <div class="active"><div class="dot"></div>Bản đồ</div>
+        <div><div class="dot"></div>Của tôi</div>
+        <div><div class="dot"></div>Tài khoản</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Detail -->
+  <div class="frame-wrap">
+    <div class="frame-title">2. Chi tiết địa điểm</div>
+    <div class="frame">
+      <div class="statusbar"></div>
+      <div class="topbar"><div class="icon">‹</div><span>Chi tiết</span></div>
+      <div class="photo-hero">[ Ảnh địa điểm ]</div>
+      <div class="detail-body">
+        <div class="detail-title">Nhà Văn Hóa Thanh Niên</div>
+        <div class="detail-sub">Q.1, TP.HCM · 1.2km từ bạn</div>
+        <div class="chip-row">
+          <div class="chip">Sàn gạch</div>
+          <div class="chip">Có mái che</div>
+          <div class="chip">Tối 18h–22h</div>
+        </div>
+        <div class="info-line"><div class="icon"></div> 123 Nguyễn Văn Cừ, Q.1</div>
+        <div class="info-line"><div class="icon"></div> Hoạt động: T2–CN, 18:00–22:00</div>
+        <div class="info-line"><div class="icon"></div> Nhóm FB: Breaking Sài Gòn Crew</div>
+      </div>
+      <div class="btn solid">Chỉ đường</div>
+      <div class="btn ghost">Báo cáo sai thông tin</div>
+    </div>
+  </div>
+
+  <!-- 3. Submit -->
+  <div class="frame-wrap">
+    <div class="frame-title">3. Đăng địa điểm mới</div>
+    <div class="frame">
+      <div class="statusbar"></div>
+      <div class="topbar"><div class="icon">‹</div><span>Thêm địa điểm</span></div>
+      <div class="minimap"><div class="pin" style="top:40%;left:45%;"></div></div>
+      <div class="form-field">
+        <div class="form-label">Tên địa điểm</div>
+        <div class="form-input"></div>
+      </div>
+      <div class="form-field">
+        <div class="form-label">Loại sàn / mái che</div>
+        <div class="form-input"></div>
+      </div>
+      <div class="form-field">
+        <div class="form-label">Mô tả ngắn</div>
+        <div class="form-input tall"></div>
+      </div>
+      <div class="upload-box">📷 Thêm ảnh (tối đa 3)</div>
+      <div class="btn solid">Gửi để duyệt</div>
+    </div>
+  </div>
+
+  <!-- 4. My submissions -->
+  <div class="frame-wrap">
+    <div class="frame-title">4. Địa điểm của tôi</div>
+    <div class="frame">
+      <div class="statusbar"></div>
+      <div class="topbar"><div class="icon">‹</div><span>Địa điểm của tôi</span></div>
+      <div class="list-item">
+        <div class="thumb"></div>
+        <div class="list-text">
+          <div class="t1">Công viên Lê Văn Tám</div>
+          Q.1, TP.HCM
+          <div class="badge status-approved">Đã duyệt</div>
+        </div>
+      </div>
+      <div class="list-item">
+        <div class="thumb"></div>
+        <div class="list-text">
+          <div class="t1">Sảnh AEON Tân Phú</div>
+          Q. Tân Phú
+          <div class="badge status-pending">Chờ duyệt</div>
+        </div>
+      </div>
+      <div class="list-item">
+        <div class="thumb"></div>
+        <div class="list-text">
+          <div class="t1">Vỉa hè Phạm Ngũ Lão</div>
+          Q.1, TP.HCM
+          <div class="badge status-rejected">Từ chối — thiếu ảnh</div>
+        </div>
+      </div>
+      <div class="tab-strip">
+        <div><div class="dot"></div>Bản đồ</div>
+        <div class="active"><div class="dot"></div>Của tôi</div>
+        <div><div class="dot"></div>Tài khoản</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Admin -->
+  <div class="frame-wrap">
+    <div class="frame-title">5. Admin duyệt bài (anh)</div>
+    <div class="frame">
+      <div class="statusbar"></div>
+      <div class="topbar"><div class="icon round"></div><span>Chờ duyệt (3)</span></div>
+      <div class="approve-card">
+        <div class="row-between">
+          <div class="t1" style="font-size:10px;font-weight:600;">Sảnh AEON Tân Phú</div>
+          <div class="badge status-pending">Mới</div>
+        </div>
+        <div class="thumb" style="width:100%;height:50px;margin-top:6px;"></div>
+        <div class="approve-actions">
+          <div class="btn solid">Duyệt</div>
+          <div class="btn ghost">Từ chối</div>
+        </div>
+      </div>
+      <div class="approve-card">
+        <div class="row-between">
+          <div class="t1" style="font-size:10px;font-weight:600;">Sân trường ĐH Tôn Đức Thắng</div>
+          <div class="badge status-pending">Mới</div>
+        </div>
+        <div class="thumb" style="width:100%;height:50px;margin-top:6px;"></div>
+        <div class="approve-actions">
+          <div class="btn solid">Duyệt</div>
+          <div class="btn ghost">Từ chối</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

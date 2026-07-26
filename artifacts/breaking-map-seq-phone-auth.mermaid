@@ -1,0 +1,38 @@
+sequenceDiagram
+    actor U as User
+    participant App as PWA App
+    participant Auth as Supabase Auth
+    participant SMS as SMS Provider<br/>(qua Supabase Auth)
+    participant DB as Supabase DB (profiles)
+
+    U->>App: Chọn "Đăng ký / Đăng nhập bằng SĐT"
+    App-->>U: Form nhập SĐT + checkbox đồng ý<br/>Chính sách quyền riêng tư & thu thập dữ liệu
+    Note over U,App: Consent bắt buộc theo Luật BVDLCN 91/2025/QH15<br/>(hiệu lực 1/1/2026): phải rõ ràng, cụ thể mục đích thu thập SĐT
+
+    U->>App: Nhập SĐT VN + tick đồng ý
+    App->>Auth: signInWithOtp({ phone })
+    Auth->>SMS: Gửi mã OTP tới SĐT
+    SMS-->>U: SMS chứa mã OTP
+    Auth-->>App: OTP đã gửi (chờ verify)
+    App-->>U: Màn hình nhập mã OTP
+
+    U->>App: Nhập mã OTP
+    App->>Auth: verifyOtp({ phone, token })
+
+    alt OTP đúng & còn hạn
+        Auth->>Auth: Tạo hoặc khớp user trong auth.users
+        opt User mới (lần đầu xác thực)
+            Auth->>DB: Trigger on_auth_user_created<br/>INSERT profiles(id, phone_number, display_name)
+            DB-->>Auth: OK
+        end
+        Auth-->>App: Session (JWT access/refresh token)
+        App-->>U: Đăng nhập thành công, vào app
+    else OTP sai / hết hạn
+        Auth-->>App: Lỗi xác thực
+        App-->>U: "Mã không đúng hoặc đã hết hạn"<br/>cho phép "Gửi lại mã"
+        Note right of App: Rate-limit số lần gửi & verify OTP<br/>(chống spam/brute-force SMS)
+    end
+
+    Note over U,DB: Quyền của user với dữ liệu cá nhân (SĐT, vị trí):<br/>xem / sửa (display_name, SĐT) / xoá tài khoản<br/>cần có mục "Cài đặt tài khoản" — theo Luật 91/2025/QH15
+
+    Note over U,DB: Nghị định 147/2024/NĐ-CP: xác thực SĐT áp dụng ngay từ MVP.<br/>Nếu sau này thêm tính năng MXH mạnh hơn (bình luận, follow...)<br/>cần rà lại ngưỡng thông báo/cấp phép với cơ quan quản lý

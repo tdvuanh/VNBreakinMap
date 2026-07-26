@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>High-fidelity — 5 màn hình (Phương án B — Tối giản/Sáng màu, đã chốt)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin:0; padding:0; }
+  body {
+    font-family: 'Inter', -apple-system, sans-serif;
+    background: #eceae6;
+    padding: 32px 20px 80px;
+    color: #1a1a1a;
+  }
+  h1 { text-align:center; font-size:20px; margin-bottom:4px; }
+  p.sub { text-align:center; color:#6b6b68; font-size:13px; margin-bottom:40px; }
+  .row { display:flex; gap:28px; justify-content:center; flex-wrap:wrap; }
+  .col { text-align:center; }
+  .col-title { font-size:12px; font-weight:700; margin-bottom:10px; color:#4a4a48; }
+
+  /* ---------- device shell ---------- */
+  .device {
+    width: 300px; height: 640px;
+    border-radius: 42px;
+    background:#0c0c0c;
+    padding: 10px;
+    box-shadow: 0 20px 40px rgba(0,0,0,.25), 0 2px 6px rgba(0,0,0,.15);
+  }
+  .screen {
+    width:100%; height:100%;
+    border-radius: 32px;
+    overflow:hidden;
+    position:relative;
+    display:flex; flex-direction:column;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+
+    --bg:#fbfaf8; --surface:#ffffff; --surface-2:#f2f1ee;
+    --text:#1a1a1a; --text-mute:#7a7a76;
+    --border:#e7e5e0; --radius:20px;
+    --accent:#ff7a1a; --accent-2:#ffb020;
+    --map-bg:#eef1e9; --map-line:#ffffff; --map-park:#dde6d3;
+    --success-bg:#e5f5ea; --success:#2e9e5b;
+    --warning-bg:#fdf3e0; --warning:#c98a12;
+    --danger-bg:#fbe7e5; --danger:#d84a3f;
+  }
+  .notch {
+    position:absolute; top:8px; left:50%; transform:translateX(-50%);
+    width:90px; height:22px; background:#000; border-radius:14px; z-index:20;
+  }
+  .statusbar {
+    height:40px; flex-shrink:0; display:flex; align-items:flex-end;
+    justify-content:space-between; padding:0 22px 6px; font-size:12px; font-weight:600;
+  }
+
+  /* ---------- shared UI parts ---------- */
+  .topbar {
+    height:52px; flex-shrink:0; display:flex; align-items:center; gap:10px;
+    padding:0 16px; border-bottom:1px solid var(--border);
+  }
+  .logo-badge {
+    width:28px; height:28px; border-radius:50%; background:var(--accent);
+    display:flex; align-items:center; justify-content:center; flex-shrink:0;
+    color:#fff; font-family:'Anton',sans-serif; font-size:14px;
+  }
+  .brand { font-family:'Anton', sans-serif; font-size:15px; letter-spacing:.02em; }
+  .topbar-title { font-size:14px; font-weight:800; }
+  .icon-btn {
+    width:32px; height:32px; border-radius:50%; display:flex; align-items:center;
+    justify-content:center; margin-left:auto; background:var(--surface-2); flex-shrink:0;
+  }
+  .icon-btn svg { width:16px; height:16px; }
+  .back-btn { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--surface-2); flex-shrink:0; }
+  .back-btn svg { width:16px; height:16px; }
+
+  .searchbar {
+    margin:12px 16px 8px; height:40px; border-radius:20px; background:var(--surface-2);
+    border:1px solid var(--border); display:flex; align-items:center; gap:8px;
+    padding:0 14px; flex-shrink:0;
+  }
+  .searchbar span { font-size:12.5px; color:var(--text-mute); }
+  .searchbar svg { width:15px; height:15px; flex-shrink:0; opacity:.6; }
+
+  .segctl {
+    margin:4px 16px 10px; height:36px; border-radius:18px; background:var(--surface-2);
+    display:flex; padding:3px; flex-shrink:0; border:1px solid var(--border);
+  }
+  .segctl div {
+    flex:1; display:flex; align-items:center; justify-content:center;
+    font-size:11.5px; font-weight:700; border-radius:15px; color:var(--text-mute);
+  }
+  .segctl div.active { background:var(--accent); color:#fff; }
+
+  .maparea {
+    flex:1; margin:0 16px 12px; border-radius:var(--radius); position:relative;
+    overflow:hidden; background:var(--map-bg); border:1px solid var(--border);
+  }
+  .maparea .park { position:absolute; background:var(--map-park); border-radius:50%; }
+  .maparea .road { position:absolute; background:var(--map-line); }
+  .pin { position:absolute; width:26px; height:26px; transform:translate(-50%,-100%); }
+  .pin .body {
+    width:26px; height:26px; border-radius:50% 50% 50% 0; transform:rotate(-45deg);
+    background:var(--accent); display:flex; align-items:center; justify-content:center;
+    box-shadow:0 3px 8px rgba(0,0,0,.35);
+  }
+  .pin .dot { width:9px; height:9px; border-radius:50%; background:#fff; transform:rotate(45deg); }
+  .me-dot {
+    position:absolute; width:16px; height:16px; border-radius:50%;
+    background:#3b82f6; border:3px solid #fff; box-shadow:0 0 0 6px rgba(59,130,246,.25);
+    transform:translate(-50%,-50%);
+  }
+  .cluster {
+    position:absolute; width:30px; height:30px; border-radius:50%; background:var(--surface);
+    border:2px solid var(--accent); color:var(--text); font-size:11px; font-weight:800;
+    display:flex; align-items:center; justify-content:center; transform:translate(-50%,-50%);
+    box-shadow:0 3px 8px rgba(0,0,0,.2);
+  }
+  .fab {
+    position:absolute; bottom:14px; right:14px; height:46px; padding:0 18px;
+    border-radius:23px; background:var(--accent); color:#fff; display:flex;
+    align-items:center; gap:6px; font-size:12.5px; font-weight:700;
+    box-shadow: 0 6px 16px rgba(255,122,26,.35);
+  }
+  .fab svg { width:16px; height:16px; }
+
+  .tabbar {
+    display:flex; border-top:1px solid var(--border); flex-shrink:0; padding:8px 0 14px;
+    background:var(--surface);
+  }
+  .tabbar .tab { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; }
+  .tabbar .tab svg { width:20px; height:20px; opacity:.5; }
+  .tabbar .tab span { font-size:10px; color:var(--text-mute); font-weight:600; }
+  .tabbar .tab.active svg { opacity:1; color:var(--accent); }
+  .tabbar .tab.active span { color:var(--text); font-weight:800; }
+
+  /* detail screen */
+  .hero { height:200px; flex-shrink:0; position:relative; background:linear-gradient(135deg,var(--surface-2),var(--map-park)); }
+  .hero .back {
+    position:absolute; top:12px; left:12px; width:34px; height:34px; border-radius:50%;
+    background:rgba(0,0,0,.4); backdrop-filter:blur(4px); display:flex; align-items:center;
+    justify-content:center;
+  }
+  .hero .back svg { width:16px; height:16px; color:#fff; }
+  .hero .dots { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); display:flex; gap:5px; }
+  .hero .dots div { width:5px; height:5px; border-radius:50%; background:rgba(255,255,255,.5); }
+  .hero .dots div.active { background:#fff; width:14px; border-radius:3px; }
+
+  .detail-body { flex:1; overflow-y:auto; padding:16px; }
+  .detail-title { font-family:'Anton', sans-serif; font-size:19px; margin-bottom:4px; letter-spacing:.01em; }
+  .detail-sub { font-size:12px; color:var(--text-mute); margin-bottom:12px; }
+  .chip-row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
+  .chip {
+    font-size:11px; font-weight:600; border-radius:14px; padding:5px 11px;
+    background:var(--surface-2); border:1px solid var(--border); display:flex; align-items:center; gap:4px;
+  }
+  .info-line { display:flex; gap:10px; font-size:12.5px; margin-bottom:12px; align-items:flex-start; }
+  .info-line svg { width:16px; height:16px; flex-shrink:0; margin-top:1px; opacity:.55; }
+  .info-line .label { color:var(--text-mute); font-size:10.5px; display:block; margin-bottom:1px; }
+
+  .cta-area { padding:12px 16px 18px; flex-shrink:0; border-top:1px solid var(--border); }
+  .btn {
+    height:46px; border-radius:var(--radius); display:flex; align-items:center; justify-content:center;
+    gap:8px; font-size:13.5px; font-weight:700; margin-bottom:8px;
+  }
+  .btn.solid { background:var(--accent); color:#fff; }
+  .btn.ghost { background:transparent; border:1.5px solid var(--border); color:var(--text-mute); }
+  .btn svg { width:16px; height:16px; }
+
+  /* ---------- submit form ---------- */
+  .minimap { margin:14px 16px 6px; height:120px; border-radius:var(--radius); position:relative; overflow:hidden; background:var(--map-bg); border:1px solid var(--border); flex-shrink:0; }
+  .minimap .hint {
+    position:absolute; bottom:8px; left:50%; transform:translateX(-50%);
+    background:rgba(0,0,0,.55); color:#fff; font-size:10px; padding:4px 10px; border-radius:10px;
+  }
+  .form-scroll { flex:1; overflow-y:auto; padding-top:8px; }
+  .form-field { margin:0 16px 14px; }
+  .form-label { font-size:11.5px; font-weight:700; color:var(--text-mute); margin-bottom:6px; display:block; }
+  .form-input {
+    height:44px; border-radius:12px; border:1.5px solid var(--border); background:var(--surface);
+    padding:0 14px; font-size:12.5px; color:var(--text-mute); display:flex; align-items:center;
+  }
+  .form-input.textarea { height:66px; align-items:flex-start; padding-top:10px; line-height:1.4; }
+  .upload-box {
+    margin:0 16px 14px; border:1.5px dashed var(--border); border-radius:14px; height:74px;
+    display:flex; align-items:center; justify-content:center; gap:8px; color:var(--text-mute); font-size:12px;
+  }
+  .upload-box svg { width:18px; height:18px; opacity:.6; }
+  .helper-text { margin:0 16px 4px; font-size:10.5px; color:var(--text-mute); line-height:1.5; text-align:center; }
+  .submit-area { padding:10px 16px 18px; flex-shrink:0; }
+
+  /* ---------- my submissions ---------- */
+  .list-scroll { flex:1; overflow-y:auto; padding-top:12px; }
+  .list-card {
+    margin:0 16px 12px; border-radius:16px; background:var(--surface); border:1px solid var(--border);
+    padding:10px; display:flex; gap:12px; box-shadow:0 2px 8px rgba(0,0,0,.04);
+  }
+  .list-thumb { width:56px; height:56px; border-radius:12px; background:var(--surface-2); flex-shrink:0; }
+  .list-text { display:flex; flex-direction:column; justify-content:center; gap:4px; }
+  .list-title { font-size:13px; font-weight:700; }
+  .list-sub { font-size:11px; color:var(--text-mute); }
+  .status-badge { align-self:flex-start; font-size:10px; font-weight:700; padding:3px 9px; border-radius:10px; margin-top:2px; }
+  .status-badge.approved { background:var(--success-bg); color:var(--success); }
+  .status-badge.pending { background:var(--warning-bg); color:var(--warning); }
+  .status-badge.rejected { background:var(--danger-bg); color:var(--danger); }
+
+  /* ---------- admin ---------- */
+  .count-badge { background:var(--accent); color:#fff; font-size:11px; font-weight:800; padding:2px 9px; border-radius:10px; margin-left:2px; }
+  .admin-scroll { flex:1; overflow-y:auto; padding-top:12px; }
+  .approve-card {
+    margin:0 16px 14px; border-radius:16px; background:var(--surface); border:1px solid var(--border);
+    padding:12px; box-shadow:0 2px 8px rgba(0,0,0,.04);
+  }
+  .approve-card .row-between { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+  .approve-card .title { font-size:13px; font-weight:700; }
+  .approve-card .meta { font-size:10.5px; color:var(--text-mute); margin-top:2px; }
+  .approve-card .thumb-wide { width:100%; height:90px; border-radius:12px; background:var(--surface-2); margin-top:10px; }
+  .approve-actions { display:flex; gap:8px; margin-top:10px; }
+  .approve-actions .btn { flex:1; height:40px; margin:0; font-size:12.5px; }
+  .approve-actions .btn.reject { border-color:#f3c8c2; color:var(--danger); }
+</style>
+</head>
+<body>
+
+<h1>High-fidelity — 5 màn hình MVP</h1>
+<p class="sub">Phương án B — Tối giản / Sáng màu (đã chốt) · accent Cam/Vàng</p>
+
+<div class="row">
+
+  <!-- 1. Map/List -->
+  <div class="col">
+    <div class="col-title">1. Bản đồ / Danh sách</div>
+    <div class="device">
+      <div class="screen">
+        <div class="notch"></div>
+        <div class="statusbar"><span>9:41</span><div class="icons">▂▄▆ 5G 🔋</div></div>
+        <div class="topbar">
+          <div class="logo-badge">B</div>
+          <div class="brand">BREAKING MAP VN</div>
+          <div class="icon-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+          </div>
+        </div>
+        <div class="searchbar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+          <span>Tìm khu vực, tên địa điểm...</span>
+        </div>
+        <div class="segctl">
+          <div class="active">Bản đồ</div>
+          <div>Danh sách</div>
+        </div>
+        <div class="maparea">
+          <div class="park" style="width:70px;height:70px;top:20px;left:20px;"></div>
+          <div class="park" style="width:40px;height:40px;bottom:60px;right:30px;"></div>
+          <div class="road" style="width:3px;height:100%;left:35%;top:0;"></div>
+          <div class="road" style="width:3px;height:100%;left:70%;top:0;"></div>
+          <div class="road" style="height:3px;width:100%;top:40%;left:0;"></div>
+          <div class="road" style="height:3px;width:100%;top:72%;left:0;"></div>
+          <div class="me-dot" style="top:52%;left:50%;"></div>
+          <div class="pin" style="top:30%;left:32%;"><div class="body"><div class="dot"></div></div></div>
+          <div class="pin" style="top:66%;left:74%;"><div class="body"><div class="dot"></div></div></div>
+          <div class="cluster" style="top:20%;left:75%;">4</div>
+          <div class="fab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+            Đăng địa điểm
+          </div>
+        </div>
+        <div class="tabbar">
+          <div class="tab active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C8 2 5 5 5 9c0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+            <span>Bản đồ</span>
+          </div>
+          <div class="tab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+            <span>Của tôi</span>
+          </div>
+          <div class="tab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+            <span>Tài khoản</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Detail -->
+  <div class="col">
+    <div class="col-title">2. Chi tiết địa điểm</div>
+    <div class="device">
+      <div class="screen">
+        <div class="notch"></div>
+        <div class="statusbar"><span>9:41</span><div class="icons">▂▄▆ 5G 🔋</div></div>
+        <div class="hero">
+          <div class="back">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 18l-6-6 6-6"/></svg>
+          </div>
+          <div class="dots"><div class="active"></div><div></div><div></div></div>
+        </div>
+        <div class="detail-body">
+          <div class="detail-title">Nhà Văn Hóa Thanh Niên</div>
+          <div class="detail-sub">Q.1, TP.HCM · 1.2km từ bạn</div>
+          <div class="chip-row">
+            <div class="chip">🟫 Sàn gạch</div>
+            <div class="chip">☂ Có mái che</div>
+            <div class="chip">🕒 18:00–22:00</div>
+          </div>
+          <div class="info-line">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C8 2 5 5 5 9c0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+            <div><span class="label">Địa chỉ</span>123 Nguyễn Văn Cừ, Q.1, TP.HCM</div>
+          </div>
+          <div class="info-line">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+            <div><span class="label">Giờ hoạt động</span>Thứ 2 – Chủ nhật, 18:00–22:00</div>
+          </div>
+          <div class="info-line">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/></svg>
+            <div><span class="label">Nhóm cộng đồng</span>Facebook: Breaking Sài Gòn Crew</div>
+          </div>
+        </div>
+        <div class="cta-area">
+          <div class="btn solid">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 2C8 2 5 5 5 9c0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+            Chỉ đường
+          </div>
+          <div class="btn ghost">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
+            Báo cáo sai thông tin
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Submit -->
+  <div class="col">
+    <div class="col-title">3. Đăng địa điểm mới</div>
+    <div class="device">
+      <div class="screen">
+        <div class="notch"></div>
+        <div class="statusbar"><span>9:41</span><div class="icons">▂▄▆ 5G 🔋</div></div>
+        <div class="topbar">
+          <div class="back-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 18l-6-6 6-6"/></svg></div>
+          <div class="topbar-title">Thêm địa điểm</div>
+        </div>
+        <div class="form-scroll">
+          <div class="minimap">
+            <div class="park" style="width:50px;height:50px;top:10px;right:10px;"></div>
+            <div class="road" style="width:3px;height:100%;left:40%;top:0;"></div>
+            <div class="road" style="height:3px;width:100%;top:55%;left:0;"></div>
+            <div class="pin" style="top:55%;left:50%;"><div class="body"><div class="dot"></div></div></div>
+            <div class="hint">Kéo bản đồ để chọn vị trí chính xác</div>
+          </div>
+          <div class="form-field">
+            <span class="form-label">Tên địa điểm</span>
+            <div class="form-input">VD: Công viên Lê Văn Tám</div>
+          </div>
+          <div class="form-field">
+            <span class="form-label">Loại sàn / mái che</span>
+            <div class="form-input">VD: Sàn gạch, có mái che</div>
+          </div>
+          <div class="form-field">
+            <span class="form-label">Giờ hoạt động</span>
+            <div class="form-input">VD: 18:00 – 22:00 hằng ngày</div>
+          </div>
+          <div class="form-field">
+            <span class="form-label">Mô tả ngắn</span>
+            <div class="form-input textarea">Không gian rộng, nền phẳng, gần trạm xe buýt...</div>
+          </div>
+          <div class="upload-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>
+            Thêm ảnh (tối đa 3)
+          </div>
+          <div class="helper-text">Địa điểm sẽ hiển thị công khai trên bản đồ sau khi được admin duyệt.</div>
+        </div>
+        <div class="submit-area">
+          <div class="btn solid">Gửi để duyệt</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. My submissions -->
+  <div class="col">
+    <div class="col-title">4. Địa điểm của tôi</div>
+    <div class="device">
+      <div class="screen">
+        <div class="notch"></div>
+        <div class="statusbar"><span>9:41</span><div class="icons">▂▄▆ 5G 🔋</div></div>
+        <div class="topbar">
+          <div class="back-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 18l-6-6 6-6"/></svg></div>
+          <div class="topbar-title">Địa điểm của tôi</div>
+        </div>
+        <div class="list-scroll">
+          <div class="list-card">
+            <div class="list-thumb"></div>
+            <div class="list-text">
+              <div class="list-title">Công viên Lê Văn Tám</div>
+              <div class="list-sub">Q.1, TP.HCM</div>
+              <div class="status-badge approved">Đã duyệt</div>
+            </div>
+          </div>
+          <div class="list-card">
+            <div class="list-thumb"></div>
+            <div class="list-text">
+              <div class="list-title">Sảnh AEON Tân Phú</div>
+              <div class="list-sub">Q. Tân Phú</div>
+              <div class="status-badge pending">Chờ duyệt</div>
+            </div>
+          </div>
+          <div class="list-card">
+            <div class="list-thumb"></div>
+            <div class="list-text">
+              <div class="list-title">Vỉa hè Phạm Ngũ Lão</div>
+              <div class="list-sub">Q.1, TP.HCM</div>
+              <div class="status-badge rejected">Từ chối — thiếu ảnh</div>
+            </div>
+          </div>
+        </div>
+        <div class="tabbar">
+          <div class="tab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C8 2 5 5 5 9c0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+            <span>Bản đồ</span>
+          </div>
+          <div class="tab active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+            <span>Của tôi</span>
+          </div>
+          <div class="tab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+            <span>Tài khoản</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Admin -->
+  <div class="col">
+    <div class="col-title">5. Admin duyệt bài</div>
+    <div class="device">
+      <div class="screen">
+        <div class="notch"></div>
+        <div class="statusbar"><span>9:41</span><div class="icons">▂▄▆ 5G 🔋</div></div>
+        <div class="topbar">
+          <div class="logo-badge">B</div>
+          <div class="topbar-title">Chờ duyệt<span class="count-badge">3</span></div>
+        </div>
+        <div class="admin-scroll">
+          <div class="approve-card">
+            <div class="row-between">
+              <div>
+                <div class="title">Sảnh AEON Tân Phú</div>
+                <div class="meta">Q. Tân Phú · gửi 2 giờ trước</div>
+              </div>
+              <div class="status-badge pending">Mới</div>
+            </div>
+            <div class="thumb-wide"></div>
+            <div class="approve-actions">
+              <div class="btn solid">Duyệt</div>
+              <div class="btn ghost reject">Từ chối</div>
+            </div>
+          </div>
+          <div class="approve-card">
+            <div class="row-between">
+              <div>
+                <div class="title">Sân trường ĐH Tôn Đức Thắng</div>
+                <div class="meta">Q.7 · gửi hôm qua</div>
+              </div>
+              <div class="status-badge pending">Mới</div>
+            </div>
+            <div class="thumb-wide"></div>
+            <div class="approve-actions">
+              <div class="btn solid">Duyệt</div>
+              <div class="btn ghost reject">Từ chối</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

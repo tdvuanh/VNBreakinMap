@@ -1,0 +1,31 @@
+flowchart TD
+    Start([Mở app]) --> GPS{Cho phép định vị?}
+    GPS -->|Có| MapNear[Bản đồ: pin gần vị trí hiện tại]
+    GPS -->|Không| MapDefault[Bản đồ: mặc định theo TP lớn nhất]
+
+    MapNear --> Browse[Xem danh sách / bản đồ địa điểm]
+    MapDefault --> Browse
+
+    Browse --> Search[Tìm theo tên khu vực / lọc loại sàn]
+    Search --> Pick[Chọn 1 địa điểm trên pin hoặc list]
+    Pick --> Detail[Trang chi tiết địa điểm:\nảnh, giờ hoạt động, loại sàn, chỉ đường]
+
+    Detail --> ActionChoice{Hành động tiếp theo?}
+    ActionChoice -->|Chỉ xem xong| End1([Kết thúc])
+    ActionChoice -->|Báo cáo sai / đã đóng cửa| Report[Gửi report ngắn gọn]
+    ActionChoice -->|Muốn thêm địa điểm mới| Auth{Đã đăng nhập?}
+
+    Report --> AdminReview1[Admin xem report]
+    AdminReview1 --> End2([Kết thúc])
+
+    Auth -->|Chưa| Login[Đăng nhập / Đăng ký nhanh]
+    Auth -->|Rồi| SubmitForm
+    Login --> SubmitForm[Form thêm địa điểm:\nghim vị trí, tên, mô tả, loại sàn, ảnh]
+
+    SubmitForm --> Pending[Bài đăng ở trạng thái: Chờ duyệt]
+    Pending --> AdminReview2{Admin duyệt}
+    AdminReview2 -->|Approve| Public[Địa điểm hiện công khai trên bản đồ]
+    AdminReview2 -->|Reject + lý do| Notify[Thông báo cho người đăng]
+
+    Public --> MySubmissions[Người đăng xem trạng thái\ntrong 'Địa điểm của tôi']
+    Notify --> MySubmissions
