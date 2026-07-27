@@ -6,6 +6,7 @@ import { Location } from "@/lib/types";
 import {
   useClusteredLocations,
   ClusterPoint,
+  CLUSTER_BREAK_ZOOM,
 } from "@/hooks/use-clustered-locations";
 
 interface MapViewProps {
@@ -159,27 +160,40 @@ function createLocationPinElement(opts: {
   return el;
 }
 
-/** Bong bóng cụm (nhiều địa điểm gộp lại ở zoom thấp) — chỉ hiện số lượng. */
+/** Bong bóng cụm (nhiều địa điểm gộp lại ở zoom thấp) — chỉ hiện số lượng.
+ * Lưu ý: `el` (gốc trả về) là phần tử Mapbox dùng để định vị marker bằng
+ * transform/translate3d riêng của nó — TUYỆT ĐỐI không set `el.style.transform`
+ * ở đây (sẽ ghi đè mất vị trí, marker bật về góc trên-trái bản đồ). Hiệu ứng
+ * hover phải scale 1 lớp con riêng (`bubble`), giống cách createLocationPinElement
+ * đã làm với `pill`. */
 function createClusterBubbleElement(count: number): HTMLDivElement {
   const size = count >= 50 ? 46 : count >= 10 ? 40 : 34;
+
   const el = document.createElement("div");
-  el.style.width = `${size}px`;
-  el.style.height = `${size}px`;
-  el.style.borderRadius = "50%";
-  el.style.background = "#ff7a1a";
-  el.style.border = "3px solid #fff";
-  el.style.boxShadow = "0 3px 10px rgba(0,0,0,.35)";
   el.style.display = "flex";
   el.style.alignItems = "center";
   el.style.justifyContent = "center";
-  el.style.color = "#fff";
-  el.style.fontWeight = "800";
-  el.style.fontSize = count >= 100 ? "12px" : "13px";
   el.style.cursor = "pointer";
-  el.style.transition = "transform .15s ease";
-  el.textContent = String(count);
-  el.addEventListener("mouseenter", () => (el.style.transform = "scale(1.1)"));
-  el.addEventListener("mouseleave", () => (el.style.transform = "scale(1)"));
+
+  const bubble = document.createElement("div");
+  bubble.style.width = `${size}px`;
+  bubble.style.height = `${size}px`;
+  bubble.style.borderRadius = "50%";
+  bubble.style.background = "#ff7a1a";
+  bubble.style.border = "3px solid #fff";
+  bubble.style.boxShadow = "0 3px 10px rgba(0,0,0,.35)";
+  bubble.style.display = "flex";
+  bubble.style.alignItems = "center";
+  bubble.style.justifyContent = "center";
+  bubble.style.color = "#fff";
+  bubble.style.fontWeight = "800";
+  bubble.style.fontSize = count >= 100 ? "12px" : "13px";
+  bubble.style.transition = "transform .15s ease";
+  bubble.textContent = String(count);
+
+  el.appendChild(bubble);
+  el.addEventListener("mouseenter", () => (bubble.style.transform = "scale(1.1)"));
+  el.addEventListener("mouseleave", () => (bubble.style.transform = "scale(1)"));
   return el;
 }
 
@@ -204,7 +218,7 @@ export default function MapView({
   const searchRef = useRef(search);
   const onSelectRef = useRef(onSelect);
 
-  const { points, fetchClustered } = useClusteredLocations();
+  const { points, fetchedZoom, fetchClustered } = useClusteredLocations();
 
   useEffect(() => {
     searchRef.current = search;
@@ -245,9 +259,11 @@ export default function MapView({
       center,
       zoom,
     });
+    // Đặt ở góc trên-phải (thay vì bottom-right mặc định) để không bị đè bởi
+    // NearbyStrip (dải "gần nhất") + nút FAB "Đăng địa điểm" ở đáy bản đồ.
     map.addControl(
       new mapboxgl.NavigationControl({ showCompass: false }),
-      "bottom-right",
+      "top-right",
     );
     mapRef.current = map;
 
@@ -349,18 +365,27 @@ export default function MapView({
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
 
+    // Dưới ngưỡng CLUSTER_BREAK_ZOOM, LUÔN hiện dạng bong bóng số — kể cả
+    // "cụm" chỉ có 1 điểm — để tránh pill to (ảnh+tên) đứng lẫn với bong
+    // bóng số ở cùng 1 mức zoom, gây rối mắt/chồng lấn trên bản đồ.
+    const showAsPill = fetchedZoom >= CLUSTER_BREAK_ZOOM;
+
     points.forEach((p: ClusterPoint) => {
-      if (p.isCluster) {
+      if (!showAsPill || p.isCluster) {
         const el = createClusterBubbleElement(p.locationCount);
         const marker = new mapboxgl.Marker({ element: el, anchor: "center" })
           .setLngLat([p.lng, p.lat])
           .addTo(map);
         el.addEventListener("click", () => {
-          map.flyTo({
-            center: [p.lng, p.lat],
-            zoom: Math.min(map.getZoom() + 4, 16),
-            speed: 1.2,
-          });
+          if (p.locationCount > 1) {
+            map.flyTo({
+              center: [p.lng, p.lat],
+              zoom: Math.min(map.getZoom() + 4, CLUSTER_BREAK_ZOOM + 1),
+              speed: 1.2,
+            });
+          } else {
+            onSelectRef.current?.(p.representativeId);
+          }
         });
         markersRef.current.push(marker);
       } else {
@@ -378,7 +403,7 @@ export default function MapView({
         markersRef.current.push(marker);
       }
     });
-  }, [points, pickable, clustered, checkinCounts]);
+  }, [points, fetchedZoom, pickable, clustered, checkinCounts]);
 
   // UC-06: hiện chấm "vị trí của bạn" + pan/zoom bản đồ về đó khi có vị trí mới.
   useEffect(() => {

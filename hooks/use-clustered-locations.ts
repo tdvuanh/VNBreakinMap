@@ -3,17 +3,24 @@
 import { useCallback, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 
+// Từ mức zoom này trở lên, server hết clustering (mỗi điểm luôn đứng riêng —
+// xem CLUSTER_BREAK_ZOOM trong get_locations_clustered) nên client mới đáng
+// hiện pill đầy đủ ảnh+tên. Dưới ngưỡng này LUÔN hiện dạng bong bóng số
+// lượng, kể cả với các "cụm" chỉ có 1 điểm — tránh tình trạng bong bóng số
+// và pill to xen lẫn nhau gây rối mắt/chồng lấn ở zoom thấp.
+export const CLUSTER_BREAK_ZOOM = 15;
+
 export interface ClusterPoint {
   clusterId: string;
   isCluster: boolean;
   locationCount: number;
   lat: number;
   lng: number;
-  /** null khi isCluster = true */
+  /** null khi isCluster = true, hoặc khi đang ở chế độ bong bóng (zoom thấp) */
   name: string | null;
   floorType: string | null;
   representativeId: string;
-  /** ảnh của representativeId — chỉ điền cho điểm lẻ (isCluster=false) */
+  /** ảnh của representativeId — chỉ điền khi thật sự sẽ hiện dạng pill */
   photoUrl?: string;
 }
 
@@ -44,12 +51,14 @@ interface Bounds {
  */
 export function useClusteredLocations() {
   const [points, setPoints] = useState<ClusterPoint[]>([]);
+  const [fetchedZoom, setFetchedZoom] = useState(0);
   const [loading, setLoading] = useState(false);
   const requestIdRef = useRef(0);
 
   const fetchClustered = useCallback(
     async (bounds: Bounds, zoom: number, search?: string) => {
       const requestId = ++requestIdRef.current;
+      const roundedZoom = Math.round(zoom);
       setLoading(true);
 
       const { data, error } = await supabase.rpc("get_locations_clustered", {
@@ -57,7 +66,7 @@ export function useClusteredLocations() {
         min_lng: bounds.minLng,
         max_lat: bounds.maxLat,
         max_lng: bounds.maxLng,
-        zoom: Math.round(zoom),
+        zoom: roundedZoom,
         search: search?.trim() || null,
       });
 
@@ -72,24 +81,24 @@ export function useClusteredLocations() {
       }
 
       const rows = (data ?? []) as RawRow[];
-      const singleIds = rows
-        .filter((r) => !r.is_cluster)
-        .map((r) => r.representative_id);
+      const showPills = roundedZoom >= CLUSTER_BREAK_ZOOM;
 
+      // Chỉ cần ảnh khi thật sự sẽ hiện dạng pill (zoom đủ cao) — ở zoom
+      // thấp mọi điểm đều hiện dạng bong bóng số, không cần ảnh, đỡ thêm
+      // 1 round-trip không cần thiết (đúng tinh thần "tối ưu query size").
       const photoByLocation = new Map<string, string>();
-      if (singleIds.length > 0) {
-        const { data: photoRows } = await supabase
-          .from("location_photos")
-          .select("location_id, url, sort_order")
-          .in("location_id", singleIds)
-          .order("sort_order", { ascending: true });
+      if (showPills) {
+        const singleIds = rows.filter((r) => !r.is_cluster).map((r) => r.representative_id);
+        if (singleIds.length > 0) {
+          const { data: photoRows } = await supabase
+            .from("location_photos")
+            .select("location_id, url, sort_order")
+            .in("location_id", singleIds)
+            .order("sort_order", { ascending: true });
 
-        for (const p of (photoRows ?? []) as {
-          location_id: string;
-          url: string;
-        }[]) {
-          if (!photoByLocation.has(p.location_id))
-            photoByLocation.set(p.location_id, p.url);
+          for (const p of (photoRows ?? []) as { location_id: string; url: string }[]) {
+            if (!photoByLocation.has(p.location_id)) photoByLocation.set(p.location_id, p.url);
+          }
         }
       }
 
@@ -108,10 +117,11 @@ export function useClusteredLocations() {
           photoUrl: photoByLocation.get(r.representative_id),
         })),
       );
+      setFetchedZoom(roundedZoom);
       setLoading(false);
     },
     [],
   );
 
-  return { points, loading, fetchClustered };
+  return { points, fetchedZoom, loading, fetchClustered };
 }

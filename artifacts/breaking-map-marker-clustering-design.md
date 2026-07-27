@@ -13,20 +13,24 @@ Mục tiêu: khi zoom thấp (nhìn cả nước) → gộp thành vài marker �
 
 Không dùng PostGIS (project chưa bật extension này, giữ đúng tinh thần MVP tối giản) — dùng lưới (grid) tính thẳng bằng số học trên `lat/lng`, không cần thêm dependency.
 
-**Công thức kích thước ô lưới theo zoom** (mô phỏng cách tile map chuẩn nhân đôi độ phân giải mỗi mức zoom):
+**Công thức kích thước ô lưới theo zoom**, neo theo pixel màn hình thay vì chọn cảm tính — dùng đúng quy ước slippy-map chuẩn: ở zoom z, 1 tile 256px phủ `360/2^z` độ kinh độ, nên 1 pixel ≈ `(360/2^z)/256` độ. Chọn bán kính gộp mục tiêu ~50px (gần đường kính bong bóng cụm 40-46px, chừa lề tránh 2 cụm khác nhau đè lên nhau):
 
 ```
-cellSizeDegrees(zoom) = GRID_BASE_DEGREES / 2^zoom
+cellSizeDegrees(zoom) = TARGET_PIXELS * 360 / (256 * 2^zoom)
+                       = 70.3125 / 2^zoom        (với TARGET_PIXELS = 50)
 ```
 
-Với `GRID_BASE_DEGREES = 6.0` (hằng số cần tinh chỉnh bằng mắt khi test thật), bảng minh hoạ:
+> Bản đầu tiên dùng hằng số `6.0` chọn cảm tính (không neo theo pixel) — hậu quả: ô lưới quá nhỏ ở zoom vừa (6-8), khiến khu vực thưa (Vũng Tàu, Phan Thiết...) tách thành điểm lẻ ngay cả khi zoom rất thấp, đứng lẫn với bong bóng cụm của TP.HCM/Hà Nội, có lúc chồng lên nhau. Đã sửa bằng công thức pixel ở trên (xem mục 8).
 
 | zoom | cellSize (độ) | ~khoảng cách | Ý nghĩa |
 |---|---|---|---|
-| 5 (cả nước) | 0.1875° | ~20 km | Gộp nguyên 1 thành phố thành 1-2 cụm |
-| 8 (vùng/tỉnh) | 0.0234° | ~2.6 km | Tách theo quận/khu vực trong 1 thành phố |
-| 12 (thành phố) | 0.00146° | ~160 m | Đa phần đã tách thành từng điểm lẻ |
+| 5 (cả nước) | 2.19° | ~244 km | Gộp cả vùng thành 1 cụm lớn |
+| 6 | 1.10° | ~122 km | Tách theo cụm tỉnh/thành lớn |
+| 8 (vùng/tỉnh) | 0.27° | ~30 km | Tách theo quận/khu vực trong 1 thành phố |
+| 12 (thành phố) | 0.017° | ~1.9 km | Phần lớn đã tách thành từng điểm lẻ |
 | ≥15 | — | — | Luôn trả điểm lẻ, bỏ qua clustering (xem mục ngưỡng) |
+
+**Quy tắc hiển thị phía client** (mục 4 cập nhật): dưới `CLUSTER_BREAK_ZOOM`, LUÔN vẽ dạng bong bóng số — kể cả cụm chỉ có 1 điểm (hiện số "1") — chỉ chuyển sang pill ảnh+tên khi zoom ≥ `CLUSTER_BREAK_ZOOM`. Tránh việc pill to và bong bóng số đứng cạnh nhau ở cùng 1 mức zoom (đây là nguồn gây rối mắt chính, không chỉ do kích thước ô lưới).
 
 **Gán ô lưới cho mỗi điểm:**
 ```sql
