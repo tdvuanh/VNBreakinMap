@@ -1,0 +1,28 @@
+flowchart TD
+    A[Người dùng mở trang chi tiết địa điểm đã duyệt] --> B{Đã đăng nhập?}
+
+    B -->|Chưa| C[Điều hướng đăng nhập SĐT]
+    C --> D[Đăng nhập thành công]
+    D --> A
+
+    B -->|Rồi| E{Đang check-in tại<br/>chính địa điểm này?}
+
+    E -->|Có| F["Nút: 'Đang tập ở đây · Rời đi'<br/>+ Còn hiệu lực đến HH:mm"]
+
+    E -->|Chưa| G["Nút: 'Tôi đang tập ở đây'"]
+    G --> H[Người dùng bấm nút]
+    H --> I{Đang check-in tại<br/>địa điểm khác?}
+
+    I -->|Có| J[Tự động check-out<br/>địa điểm cũ]
+    J --> K
+    I -->|Không| K["Tạo check-in mới<br/>expires_at = now + 3 giờ"]
+    K --> F
+
+    F --> L{Người dùng bấm 'Rời đi'?}
+    L -->|Có| M[Check-out thủ công<br/>ngay lập tức]
+    M --> G
+
+    L -->|Không, để tự nhiên| N[Sau 3 giờ không gia hạn<br/>check-in tự hết hiệu lực]
+    N --> G
+
+    F --> O["Số người đang check-in tại địa điểm<br/>hiển thị công khai dạng ẩn danh<br/>(marker, thẻ danh sách, trang chi tiết)<br/>cho MỌI người dùng khác xem"]

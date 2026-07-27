@@ -2,22 +2,51 @@
 
 import { useState } from "react";
 import { useParams } from "next/navigation";
-import { MapPin, Clock, Users, Navigation, AlertTriangle } from "lucide-react";
+import {
+  MapPin,
+  Clock,
+  Users,
+  Navigation,
+  AlertTriangle,
+  Flame,
+} from "lucide-react";
 import { useStore } from "@/lib/store";
+import { useRemoteLocationById } from "@/hooks/use-remote-locations";
 import TopBar from "@/components/TopBar";
 import StatusBadge from "@/components/StatusBadge";
+import CheckInButton from "@/components/CheckInButton";
 
 export default function LocationDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { getById, currentUserId } = useStore();
+  const { getById, currentUserId, getActiveCheckinCount } = useStore();
   const [reported, setReported] = useState(false);
-  const location = getById(id);
+
+  // Ưu tiên mock store (luồng "Của tôi"/admin, id kiểu "loc-1"). Nếu không
+  // khớp, đây là id thật từ Bản đồ/Danh sách công khai — fetch từ Supabase.
+  const mockLocation = getById(id);
+  const {
+    location: remoteLocation,
+    loading: remoteLoading,
+    error: remoteError,
+  } = useRemoteLocationById(mockLocation ? undefined : id);
+
+  const location = mockLocation ?? remoteLocation;
+  const checkinCount = location ? getActiveCheckinCount(location.id) : 0;
 
   if (!location) {
     return (
       <div className="flex flex-1 flex-col">
-        <TopBar title="Không tìm thấy" backHref="/" />
-        <p className="p-6 text-center text-[12px] text-ink-mute">Địa điểm này không tồn tại (có thể đã bị gỡ).</p>
+        <TopBar
+          title={remoteLoading ? "Đang tải..." : "Không tìm thấy"}
+          backHref="/"
+        />
+        <p className="p-6 text-center text-[12px] text-ink-mute">
+          {remoteLoading
+            ? "Đang tải chi tiết địa điểm..."
+            : remoteError
+              ? `Không tải được: ${remoteError}`
+              : "Địa điểm này không tồn tại (có thể đã bị gỡ)."}
+        </p>
       </div>
     );
   }
@@ -37,9 +66,22 @@ export default function LocationDetailPage() {
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="mb-1 flex items-start justify-between gap-2">
-          <h1 className="font-display text-[19px] leading-tight tracking-wide">{location.name}</h1>
+          <h1 className="font-display text-[19px] leading-tight tracking-wide">
+            {location.name}
+          </h1>
         </div>
-        <p className="mb-3 text-[12px] text-ink-mute">{location.city}</p>
+        <div className="mb-3 flex items-center gap-2 text-[12px] text-ink-mute">
+          <span>{location.city}</span>
+          {checkinCount > 0 && (
+            <span className="flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-bold text-accent">
+              <Flame size={11} /> {checkinCount} người đang tập ở đây
+            </span>
+          )}
+        </div>
+
+        {location.status === "approved" && (
+          <CheckInButton locationId={location.id} />
+        )}
 
         {isOwner && (
           <div className="mb-3">
@@ -61,19 +103,25 @@ export default function LocationDetailPage() {
           </span>
         </div>
 
-        <p className="mb-4 text-[12.5px] leading-relaxed">{location.description}</p>
+        <p className="mb-4 text-[12.5px] leading-relaxed">
+          {location.description}
+        </p>
 
         <div className="mb-3 flex gap-2.5 text-[12.5px]">
           <MapPin size={16} className="mt-0.5 flex-shrink-0 opacity-55" />
           <div>
-            <span className="mb-0.5 block text-[10.5px] text-ink-mute">Địa chỉ</span>
+            <span className="mb-0.5 block text-[10.5px] text-ink-mute">
+              Địa chỉ
+            </span>
             {location.address}
           </div>
         </div>
         <div className="mb-3 flex gap-2.5 text-[12.5px]">
           <Clock size={16} className="mt-0.5 flex-shrink-0 opacity-55" />
           <div>
-            <span className="mb-0.5 block text-[10.5px] text-ink-mute">Giờ hoạt động</span>
+            <span className="mb-0.5 block text-[10.5px] text-ink-mute">
+              Giờ hoạt động
+            </span>
             {location.activeHours}
           </div>
         </div>
@@ -81,7 +129,9 @@ export default function LocationDetailPage() {
           <div className="mb-3 flex gap-2.5 text-[12.5px]">
             <Users size={16} className="mt-0.5 flex-shrink-0 opacity-55" />
             <div>
-              <span className="mb-0.5 block text-[10.5px] text-ink-mute">Nhóm cộng đồng</span>
+              <span className="mb-0.5 block text-[10.5px] text-ink-mute">
+                Nhóm cộng đồng
+              </span>
               Facebook: {location.facebookGroup}
             </div>
           </div>

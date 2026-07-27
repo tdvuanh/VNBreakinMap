@@ -40,3 +40,17 @@ html, body {
   0% { transform: scale(0.4); opacity: 0.8; }
   100% { transform: scale(1.6); opacity: 0; }
 }
+
+/* UC-07: vòng pulse đỏ quanh avatar marker khi địa điểm đang có người check-in */
+.checkin-live-ring::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid #d84a3f;
+  animation: checkin-live-pulse 1.6s ease-out infinite;
+}
+@keyframes checkin-live-pulse {
+  0% { transform: scale(0.9); opacity: 0.9; }
+  100% { transform: scale(1.55); opacity: 0; }
+}

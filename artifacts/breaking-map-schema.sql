@@ -144,6 +144,56 @@ create table public.approval_logs (
   created_at timestamptz not null default now()
 );
 
+-- ---------------------------------------------------------
+-- TABLE: check_ins (UC-07 — "Tôi đang tập ở đây")
+-- Quyết định đã chốt (2026-07-26):
+--   - Kích hoạt thủ công (nút bấm), không tự động theo GPS nền
+--   - TTL cố định 3 giờ, không cho user tự chọn thời lượng
+--   - Chỉ hiển thị SỐ LƯỢNG ẩn danh cho người khác, không lộ user_id
+--   - 1 user chỉ có tối đa 1 check-in active tại 1 thời điểm
+-- Không lưu toạ độ GPS thô của người dùng — chỉ liên kết location_id.
+-- ---------------------------------------------------------
+create table public.check_ins (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  location_id uuid not null references public.locations(id) on delete cascade,
+  started_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '3 hours'),
+  ended_at timestamptz,             -- set khi check-out thủ công hoặc bị thay thế bởi check-in mới
+  is_active boolean not null default true
+);
+
+-- Chỉ được check-in vào địa điểm đã duyệt — chặn ở tầng trigger, không
+-- dựa vào RPC/app (đúng tinh thần "áp bằng trigger" đã chốt cho locations).
+create or replace function public.enforce_checkin_location_approved()
+returns trigger as $$
+begin
+  if not exists (
+    select 1 from public.locations
+    where id = new.location_id and status = 'approved'
+  ) then
+    raise exception 'can only check in to an approved location';
+  end if;
+  return new;
+end;
+$$ language plpgsql security definer;
+
+create trigger before_checkin_insert
+  before insert on public.check_ins
+  for each row execute function public.enforce_checkin_location_approved();
+
+-- Ràng buộc cứng "1 user chỉ 1 check-in active tại 1 thời điểm" ở tầng DB
+-- (partial unique index) — giống tinh thần unique constraint của reports,
+-- không xử lý bằng check-rồi-insert ở tầng app (tránh race condition).
+create unique index idx_checkins_one_active_per_user
+  on public.check_ins(user_id)
+  where (is_active = true);
+
+-- Đếm nhanh số check-in active theo địa điểm (dùng cho RPC đếm ẩn danh).
+create index idx_checkins_location_active
+  on public.check_ins(location_id)
+  where (is_active = true);
+
 -- =========================================================
 -- ROW LEVEL SECURITY
 -- =========================================================
@@ -152,6 +202,7 @@ alter table public.locations enable row level security;
 alter table public.location_photos enable row level security;
 alter table public.reports enable row level security;
 alter table public.approval_logs enable row level security;
+alter table public.check_ins enable row level security;
 
 -- ---------- profiles ----------
 create policy "profiles_select_own_or_admin"
@@ -240,14 +291,40 @@ create policy "approval_logs_admin_only_insert"
   on public.approval_logs for insert
   with check (public.is_admin());
 
+-- ---------- check_ins ----------
+-- Cố tình CHẶT: user chỉ đọc được check-in CỦA CHÍNH MÌNH (+ admin đọc
+-- tất cả để hỗ trợ/khiếu nại). Số lượng công khai ẩn danh không đi qua
+-- policy này — nó đi qua RPC security definer (get_checkin_count /
+-- get_locations_in_bounds) để tránh lộ user_id cho người lạ.
+create policy "checkins_select_own_or_admin"
+  on public.check_ins for select
+  using (user_id = auth.uid() or public.is_admin());
+
+create policy "checkins_insert_own"
+  on public.check_ins for insert
+  with check (user_id = auth.uid());
+
+create policy "checkins_update_own_or_admin"
+  on public.check_ins for update
+  using (user_id = auth.uid() or public.is_admin());
+
 -- =========================================================
 -- RPC FUNCTIONS (gọi qua POST /rest/v1/rpc/<tên hàm>)
 -- =========================================================
 
 -- ---------- get_locations_in_bounds ----------
 -- Query địa điểm theo bounding box của bản đồ (viewport hiện tại).
--- SECURITY INVOKER (mặc định) -> vẫn chạy qua RLS locations_select như bình thường,
--- filter status='approved' thêm ở đây vì đây là API cho use-case xem bản đồ công khai.
+-- CẬP NHẬT 2026-07-26 (UC-07): trả kèm active_checkin_count để hiện badge
+-- "X người đang tập ở đây" trên marker/danh sách mà không cần round-trip
+-- riêng cho từng địa điểm. Đổi return type từ `setof locations` sang
+-- `table(...)` nên PHẢI drop function cũ trước khi tạo lại (Postgres
+-- không cho CREATE OR REPLACE khi đổi kiểu trả về).
+-- Chuyển sang SECURITY DEFINER vì cần đọc số lượng check_ins vượt qua
+-- RLS "chỉ xem check-in của chính mình" — nhưng CHỈ trả về con số đã
+-- group by, không có user_id nào lọt ra ngoài (không lộ danh tính).
+drop function if exists public.get_locations_in_bounds
+  (double precision, double precision, double precision, double precision, text);
+
 create or replace function public.get_locations_in_bounds(
   min_lat double precision,
   min_lng double precision,
@@ -255,22 +332,206 @@ create or replace function public.get_locations_in_bounds(
   max_lng double precision,
   search text default null
 )
-returns setof public.locations
+returns table (
+  id uuid,
+  name text,
+  description text,
+  lat double precision,
+  lng double precision,
+  address text,
+  city text,
+  floor_type text,
+  has_shelter boolean,
+  active_hours text,
+  status text,
+  submitted_by uuid,
+  reviewed_by uuid,
+  reviewed_at timestamptz,
+  created_at timestamptz,
+  updated_at timestamptz,
+  active_checkin_count integer
+)
 language sql
 stable
+security definer
 as $$
-  select *
-  from public.locations
-  where status = 'approved'
-    and lat between min_lat and max_lat
-    and lng between min_lng and max_lng
-    and (search is null or name ilike '%' || search || '%')
-  order by created_at desc;
+  select
+    l.id, l.name, l.description, l.lat, l.lng, l.address, l.city,
+    l.floor_type, l.has_shelter, l.active_hours, l.status,
+    l.submitted_by, l.reviewed_by, l.reviewed_at, l.created_at, l.updated_at,
+    coalesce(c.active_count, 0)::int as active_checkin_count
+  from public.locations l
+  left join (
+    select location_id, count(*) as active_count
+    from public.check_ins
+    where is_active = true and expires_at > now()
+    group by location_id
+  ) c on c.location_id = l.id
+  where l.status = 'approved'
+    and l.lat between min_lat and max_lat
+    and l.lng between min_lng and max_lng
+    and (search is null or l.name ilike '%' || search || '%')
+  order by l.created_at desc;
 $$;
 
 grant execute on function public.get_locations_in_bounds
   (double precision, double precision, double precision, double precision, text)
   to anon, authenticated;
+
+-- ---------- get_checkin_count ----------
+-- Số check-in đang hiệu lực của 1 địa điểm — dùng cho trang chi tiết.
+-- SECURITY DEFINER cùng lý do như trên: chỉ trả 1 con số tổng hợp.
+create or replace function public.get_checkin_count(p_location_id uuid)
+returns integer
+language sql
+stable
+security definer
+as $$
+  select count(*)::int
+  from public.check_ins
+  where location_id = p_location_id
+    and is_active = true
+    and expires_at > now();
+$$;
+
+grant execute on function public.get_checkin_count(uuid) to anon, authenticated;
+
+-- ---------- get_locations_clustered ----------
+-- Tối ưu query size khi zoom bản đồ: gộp địa điểm theo lưới (grid) co giãn
+-- theo zoom, KHÔNG dùng PostGIS (giữ MVP tối giản). Thiết kế đầy đủ +
+-- phân tích đánh đổi ở artifacts/breaking-map-marker-clustering-design.md.
+-- Zoom >= 15: bỏ qua clustering, trả từng điểm lẻ. Zoom thấp hơn: nhóm
+-- theo ô lưới kích thước 6.0/2^zoom độ, trả toạ độ trung tâm + số lượng.
+--
+-- SỬA 2026-07-27: toạ độ cụm ban đầu dùng avg(lat/lng) của các điểm đang
+-- nằm trong bounds hiện tại — gây "marker nhảy lộn xộn" khi pan/zoom vì
+-- điểm ở rìa viewport xuất hiện/biến mất làm trung bình đổi liên tục. Đã
+-- đổi sang TÂM CỐ ĐỊNH của ô lưới (hàm thuần của grid_x/grid_y + zoom,
+-- không phụ thuộc viewport/danh sách điểm đang thấy) — cùng 1 ô lưới luôn
+-- vẽ đúng 1 vị trí bất kể pan tới đâu. Điểm lẻ (location_count=1) vẫn
+-- dùng toạ độ thật của chính nó, không bị kéo về tâm ô.
+create or replace function public.get_locations_clustered(
+  min_lat double precision,
+  min_lng double precision,
+  max_lat double precision,
+  max_lng double precision,
+  zoom integer,
+  search text default null
+)
+returns table (
+  cluster_id text,
+  is_cluster boolean,
+  location_count integer,
+  lat double precision,
+  lng double precision,
+  name text,
+  floor_type text,
+  active_checkin_count integer,
+  representative_id uuid
+)
+language sql
+stable
+security definer
+as $$
+  with params as (
+    select (6.0 / power(2, zoom))::double precision as cell_size
+  ),
+  base as (
+    select
+      l.id, l.name, l.floor_type, l.lat, l.lng, l.created_at,
+      coalesce(c.active_count, 0) as checkin_count
+    from public.locations l
+    left join (
+      select location_id, count(*) as active_count
+      from public.check_ins
+      where is_active = true and expires_at > now()
+      group by location_id
+    ) c on c.location_id = l.id
+    where l.status = 'approved'
+      and l.lat between min_lat and max_lat
+      and l.lng between min_lng and max_lng
+      and (search is null or l.name ilike '%' || search || '%')
+  ),
+  keyed as (
+    select
+      b.*,
+      p.cell_size,
+      case when zoom >= 15 then null else floor(b.lng / p.cell_size) end as grid_x,
+      case when zoom >= 15 then null else floor(b.lat / p.cell_size) end as grid_y,
+      case
+        when zoom >= 15 then b.id::text
+        else floor(b.lng / p.cell_size)::text || '_' || floor(b.lat / p.cell_size)::text
+      end as grid_key
+    from base b cross join params p
+  )
+  select
+    k.grid_key as cluster_id,
+    count(*) > 1 as is_cluster,
+    count(*)::int as location_count,
+    case when count(*) > 1 then (min(k.grid_y) + 0.5) * min(k.cell_size)
+         else min(k.lat) end as lat,
+    case when count(*) > 1 then (min(k.grid_x) + 0.5) * min(k.cell_size)
+         else min(k.lng) end as lng,
+    case when count(*) = 1 then min(k.name) else null end as name,
+    case when count(*) = 1 then min(k.floor_type) else null end as floor_type,
+    sum(k.checkin_count)::int as active_checkin_count,
+    (array_agg(k.id order by k.created_at desc))[1] as representative_id
+  from keyed k
+  group by k.grid_key;
+$$;
+
+grant execute on function public.get_locations_clustered
+  (double precision, double precision, double precision, double precision, integer, text)
+  to anon, authenticated;
+
+-- ---------- check_in_location ----------
+-- UC-07: bấm nút "Tôi đang tập ở đây". Không dùng SECURITY DEFINER — chạy
+-- qua RLS + trigger enforce_checkin_location_approved bình thường, hàm chỉ
+-- thêm bước "tắt check-in active cũ" (kể cả đã hết hạn nhưng chưa được dọn)
+-- để giữ đúng bất biến "1 active/user" trước khi insert dòng mới.
+create or replace function public.check_in_location(p_location_id uuid)
+returns public.check_ins
+language plpgsql
+as $$
+declare
+  v_row public.check_ins;
+begin
+  if auth.uid() is null then
+    raise exception 'must be logged in to check in';
+  end if;
+
+  update public.check_ins
+  set is_active = false, ended_at = now()
+  where user_id = auth.uid() and is_active = true;
+
+  insert into public.check_ins (user_id, location_id, expires_at)
+  values (auth.uid(), p_location_id, now() + interval '3 hours')
+  returning * into v_row;
+
+  return v_row;
+end;
+$$;
+
+grant execute on function public.check_in_location(uuid) to authenticated;
+
+-- ---------- check_out_location ----------
+-- UC-07: bấm nút "Rời đi" — check-out thủ công trước khi hết TTL 3h.
+create or replace function public.check_out_location()
+returns void
+language plpgsql
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'must be logged in';
+  end if;
+
+  update public.check_ins
+  set is_active = false, ended_at = now()
+  where user_id = auth.uid() and is_active = true;
+end;
+$$;
+
+grant execute on function public.check_out_location() to authenticated;
 
 -- ---------- approve_location ----------
 -- Gộp UPDATE locations + INSERT approval_logs thành 1 transaction atomic.

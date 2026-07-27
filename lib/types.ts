@@ -33,3 +33,15 @@ export type NewLocationInput = Pick<
 >;
 
 export type Role = "user" | "admin";
+
+// UC-07: Check-in "Tôi đang tập ở đây" — mirror của bảng check_ins trong
+// breaking-map-schema.sql. TTL cố định 3h, không lưu toạ độ GPS.
+export interface CheckIn {
+  id: string;
+  userId: string;
+  locationId: string;
+  startedAt: string;
+  expiresAt: string;
+  endedAt: string | null;
+  isActive: boolean;
+}

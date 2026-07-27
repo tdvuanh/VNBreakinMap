@@ -1,8 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import mapboxgl from "mapbox-gl";
 import { Location } from "@/lib/types";
+import {
+  useClusteredLocations,
+  ClusterPoint,
+} from "@/hooks/use-clustered-locations";
 
 interface MapViewProps {
   locations: Location[];
@@ -15,9 +19,169 @@ interface MapViewProps {
   zoom?: number;
   /** UC-06: vị trí hiện tại của người dùng (chỉ giữ tạm client-side) */
   userLocation?: { lat: number; lng: number } | null;
+  /** UC-07: locationId -> số người đang check-in (ẩn danh) */
+  checkinCounts?: Record<string, number>;
+  /**
+   * Tối ưu query size theo zoom (xem
+   * artifacts/breaking-map-marker-clustering-design.md): khi bật, MapView
+   * tự gọi RPC get_locations_clustered theo viewport hiện tại (load +
+   * moveend, debounce) thay vì vẽ marker từ prop `locations`.
+   */
+  clustered?: boolean;
+  /** Từ khoá tìm kiếm — chỉ dùng khi clustered=true, lọc ngay ở server. */
+  search?: string;
 }
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+
+/** Dựng DOM cho 1 pin "ảnh + tên địa điểm" — dùng chung cho chế độ prop-based
+ * (locations) và chế độ clustered (điểm lẻ, is_cluster=false). */
+function createLocationPinElement(opts: {
+  name: string;
+  photoUrl?: string;
+  checkinCount: number;
+}): HTMLDivElement {
+  const { name, photoUrl, checkinCount } = opts;
+  const isLive = checkinCount > 0;
+  const initial = name.trim().charAt(0).toUpperCase() || "?";
+
+  const el = document.createElement("div");
+  el.style.position = "relative";
+  el.style.display = "flex";
+  el.style.flexDirection = "column";
+  el.style.alignItems = "center";
+  el.style.cursor = "pointer";
+
+  const pill = document.createElement("div");
+  pill.style.display = "flex";
+  pill.style.alignItems = "center";
+  pill.style.gap = "6px";
+  pill.style.background = isLive ? "#fff5f4" : "#fff";
+  pill.style.borderRadius = "999px";
+  pill.style.padding = "3px 12px 3px 3px";
+  pill.style.boxShadow = "0 3px 10px rgba(0,0,0,.25)";
+  pill.style.border = isLive ? "1.5px solid #d84a3f" : "1px solid #e7e5e0";
+  pill.style.maxWidth = "160px";
+  pill.style.transition = "transform .15s ease";
+
+  // Wrapper giữ vòng pulse (::after) + badge — overflow visible, không bị
+  // cắt bởi bo tròn của avatar bên trong (avatar cần overflow hidden để
+  // clip ảnh, nên tách riêng 2 lớp).
+  const avatarWrap = document.createElement("div");
+  avatarWrap.style.position = "relative";
+  avatarWrap.style.width = "26px";
+  avatarWrap.style.height = "26px";
+  avatarWrap.style.flexShrink = "0";
+  if (isLive) avatarWrap.className = "checkin-live-ring";
+
+  const avatar = document.createElement("div");
+  avatar.style.width = "100%";
+  avatar.style.height = "100%";
+  avatar.style.borderRadius = "50%";
+  avatar.style.border = `2px solid ${isLive ? "#d84a3f" : "#ff7a1a"}`;
+  avatar.style.overflow = "hidden";
+  avatar.style.display = "flex";
+  avatar.style.alignItems = "center";
+  avatar.style.justifyContent = "center";
+  avatar.style.background = isLive ? "#d84a3f" : "#ff7a1a";
+  avatar.style.color = "#fff";
+  avatar.style.fontSize = "11px";
+  avatar.style.fontWeight = "800";
+
+  if (photoUrl) {
+    const img = document.createElement("img");
+    img.src = photoUrl;
+    img.alt = name;
+    img.style.width = "100%";
+    img.style.height = "100%";
+    img.style.objectFit = "cover";
+    avatar.appendChild(img);
+  } else {
+    avatar.textContent = initial;
+  }
+  avatarWrap.appendChild(avatar);
+
+  if (isLive) {
+    const badge = document.createElement("div");
+    badge.textContent = String(checkinCount);
+    badge.style.position = "absolute";
+    badge.style.top = "-6px";
+    badge.style.right = "-6px";
+    badge.style.minWidth = "16px";
+    badge.style.height = "16px";
+    badge.style.padding = "0 3px";
+    badge.style.borderRadius = "999px";
+    badge.style.background = "#d84a3f";
+    badge.style.color = "#fff";
+    badge.style.fontSize = "10px";
+    badge.style.fontWeight = "800";
+    badge.style.display = "flex";
+    badge.style.alignItems = "center";
+    badge.style.justifyContent = "center";
+    badge.style.border = "2px solid #fff";
+    badge.style.boxShadow = "0 1px 4px rgba(0,0,0,.3)";
+    avatarWrap.appendChild(badge);
+  }
+
+  const label = document.createElement("span");
+  label.textContent = name;
+  label.style.fontSize = "11px";
+  label.style.fontWeight = "700";
+  label.style.color = "#1a1a1a";
+  label.style.whiteSpace = "nowrap";
+  label.style.overflow = "hidden";
+  label.style.textOverflow = "ellipsis";
+
+  pill.appendChild(avatarWrap);
+  pill.appendChild(label);
+
+  const tail = document.createElement("div");
+  tail.style.width = "0";
+  tail.style.height = "0";
+  tail.style.borderLeft = "5px solid transparent";
+  tail.style.borderRight = "5px solid transparent";
+  tail.style.borderTop = "6px solid #fff";
+  tail.style.marginTop = "-1px";
+  tail.style.filter = "drop-shadow(0 2px 1px rgba(0,0,0,.15))";
+
+  el.appendChild(pill);
+  el.appendChild(tail);
+
+  el.addEventListener("mouseenter", () => {
+    pill.style.transform = "scale(1.08)";
+    el.style.zIndex = "10";
+  });
+  el.addEventListener("mouseleave", () => {
+    pill.style.transform = "scale(1)";
+    el.style.zIndex = "0";
+  });
+
+  return el;
+}
+
+/** Bong bóng cụm (nhiều địa điểm gộp lại ở zoom thấp) — chỉ hiện số lượng. */
+function createClusterBubbleElement(count: number): HTMLDivElement {
+  const size = count >= 50 ? 46 : count >= 10 ? 40 : 34;
+  const el = document.createElement("div");
+  el.style.width = `${size}px`;
+  el.style.height = `${size}px`;
+  el.style.borderRadius = "50%";
+  el.style.background = "#ff7a1a";
+  el.style.border = "3px solid #fff";
+  el.style.boxShadow = "0 3px 10px rgba(0,0,0,.35)";
+  el.style.display = "flex";
+  el.style.alignItems = "center";
+  el.style.justifyContent = "center";
+  el.style.color = "#fff";
+  el.style.fontWeight = "800";
+  el.style.fontSize = count >= 100 ? "12px" : "13px";
+  el.style.cursor = "pointer";
+  el.style.transition = "transform .15s ease";
+  el.textContent = String(count);
+  el.addEventListener("mouseenter", () => (el.style.transform = "scale(1.1)"));
+  el.addEventListener("mouseleave", () => (el.style.transform = "scale(1)"));
+  return el;
+}
 
 export default function MapView({
   locations,
@@ -28,12 +192,44 @@ export default function MapView({
   center = [106.6917, 10.7877],
   zoom = 12,
   userLocation = null,
+  checkinCounts = {},
+  clustered = false,
+  search = "",
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const markersRef = useRef<mapboxgl.Marker[]>([]);
   const pickMarkerRef = useRef<mapboxgl.Marker | null>(null);
   const userMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const searchRef = useRef(search);
+  const onSelectRef = useRef(onSelect);
+
+  const { points, fetchClustered } = useClusteredLocations();
+
+  useEffect(() => {
+    searchRef.current = search;
+  }, [search]);
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+  }, [onSelect]);
+
+  const refetchFromMap = useCallback(
+    (map: mapboxgl.Map) => {
+      const b = map.getBounds();
+      if (!b) return;
+      fetchClustered(
+        {
+          minLat: b.getSouth(),
+          minLng: b.getWest(),
+          maxLat: b.getNorth(),
+          maxLng: b.getEast(),
+        },
+        map.getZoom(),
+        searchRef.current,
+      );
+    },
+    [fetchClustered],
+  );
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -69,8 +265,21 @@ export default function MapView({
     // không kịp bắn lại (một số trình duyệt chỉ báo khi kích thước thực sự
     // đổi, nếu container "âm thầm" đã đúng kích thước ngay từ đầu thì
     // ResizeObserver không có gì để báo).
-    map.on("load", () => map.resize());
+    map.on("load", () => {
+      map.resize();
+      if (clustered) refetchFromMap(map);
+    });
     const resizeTimeout = setTimeout(() => map.resize(), 300);
+
+    // Tối ưu query size: gọi lại RPC clustered mỗi khi pan/zoom xong,
+    // debounce 300ms để không bắn dồn dập lúc đang kéo/zoom liên tục.
+    let moveendTimeout: ReturnType<typeof setTimeout> | undefined;
+    const handleMoveEnd = () => {
+      if (!clustered) return;
+      clearTimeout(moveendTimeout);
+      moveendTimeout = setTimeout(() => refetchFromMap(map), 300);
+    };
+    map.on("moveend", handleMoveEnd);
 
     if (pickable) {
       const marker = new mapboxgl.Marker({ color: "#ff7a1a", draggable: true })
@@ -91,6 +300,7 @@ export default function MapView({
 
     return () => {
       clearTimeout(resizeTimeout);
+      clearTimeout(moveendTimeout);
       resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
@@ -98,103 +308,77 @@ export default function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Cập nhật pin địa điểm (chế độ xem bản đồ công khai)
+  // Search đổi (chế độ clustered) -> fetch lại ngay theo viewport hiện tại,
+  // không cần đợi pan/zoom.
+  useEffect(() => {
+    if (!clustered || !mapRef.current) return;
+    refetchFromMap(mapRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clustered, search]);
+
+  // Cập nhật pin địa điểm — chế độ prop-based (danh sách địa điểm truyền
+  // thẳng qua prop `locations`, không tối ưu theo zoom). Bỏ qua khi
+  // clustered=true (dùng effect riêng bên dưới).
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || pickable) return;
+    if (!map || pickable || clustered) return;
 
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
 
     locations.forEach((loc) => {
-      const photoUrl = loc.photos[0]?.url;
-      const initial = loc.name.trim().charAt(0).toUpperCase() || "?";
-
-      const el = document.createElement("div");
-      el.style.display = "flex";
-      el.style.flexDirection = "column";
-      el.style.alignItems = "center";
-      el.style.cursor = "pointer";
-
-      const pill = document.createElement("div");
-      pill.style.display = "flex";
-      pill.style.alignItems = "center";
-      pill.style.gap = "6px";
-      pill.style.background = "#fff";
-      pill.style.borderRadius = "999px";
-      pill.style.padding = "3px 12px 3px 3px";
-      pill.style.boxShadow = "0 3px 10px rgba(0,0,0,.25)";
-      pill.style.border = "1px solid #e7e5e0";
-      pill.style.maxWidth = "160px";
-      pill.style.transition = "transform .15s ease";
-
-      const avatar = document.createElement("div");
-      avatar.style.width = "26px";
-      avatar.style.height = "26px";
-      avatar.style.borderRadius = "50%";
-      avatar.style.flexShrink = "0";
-      avatar.style.border = "2px solid #ff7a1a";
-      avatar.style.overflow = "hidden";
-      avatar.style.display = "flex";
-      avatar.style.alignItems = "center";
-      avatar.style.justifyContent = "center";
-      avatar.style.background = "#ff7a1a";
-      avatar.style.color = "#fff";
-      avatar.style.fontSize = "11px";
-      avatar.style.fontWeight = "800";
-
-      if (photoUrl) {
-        const img = document.createElement("img");
-        img.src = photoUrl;
-        img.alt = loc.name;
-        img.style.width = "100%";
-        img.style.height = "100%";
-        img.style.objectFit = "cover";
-        avatar.appendChild(img);
-      } else {
-        avatar.textContent = initial;
-      }
-
-      const label = document.createElement("span");
-      label.textContent = loc.name;
-      label.style.fontSize = "11px";
-      label.style.fontWeight = "700";
-      label.style.color = "#1a1a1a";
-      label.style.whiteSpace = "nowrap";
-      label.style.overflow = "hidden";
-      label.style.textOverflow = "ellipsis";
-
-      pill.appendChild(avatar);
-      pill.appendChild(label);
-
-      const tail = document.createElement("div");
-      tail.style.width = "0";
-      tail.style.height = "0";
-      tail.style.borderLeft = "5px solid transparent";
-      tail.style.borderRight = "5px solid transparent";
-      tail.style.borderTop = "6px solid #fff";
-      tail.style.marginTop = "-1px";
-      tail.style.filter = "drop-shadow(0 2px 1px rgba(0,0,0,.15))";
-
-      el.appendChild(pill);
-      el.appendChild(tail);
-
-      el.addEventListener("mouseenter", () => {
-        pill.style.transform = "scale(1.08)";
-        el.style.zIndex = "10";
+      const el = createLocationPinElement({
+        name: loc.name,
+        photoUrl: loc.photos[0]?.url,
+        checkinCount: checkinCounts[loc.id] ?? 0,
       });
-      el.addEventListener("mouseleave", () => {
-        pill.style.transform = "scale(1)";
-        el.style.zIndex = "0";
-      });
-
       const marker = new mapboxgl.Marker({ element: el, anchor: "bottom" })
         .setLngLat([loc.lng, loc.lat])
         .addTo(map);
       el.addEventListener("click", () => onSelect?.(loc.id));
       markersRef.current.push(marker);
     });
-  }, [locations, onSelect, pickable]);
+  }, [locations, onSelect, pickable, clustered, checkinCounts]);
+
+  // Cập nhật pin — chế độ clustered: dữ liệu tới từ RPC get_locations_clustered
+  // (xem lib/use-clustered-locations.ts), tự đổi theo viewport + zoom.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || pickable || !clustered) return;
+
+    markersRef.current.forEach((m) => m.remove());
+    markersRef.current = [];
+
+    points.forEach((p: ClusterPoint) => {
+      if (p.isCluster) {
+        const el = createClusterBubbleElement(p.locationCount);
+        const marker = new mapboxgl.Marker({ element: el, anchor: "center" })
+          .setLngLat([p.lng, p.lat])
+          .addTo(map);
+        el.addEventListener("click", () => {
+          map.flyTo({
+            center: [p.lng, p.lat],
+            zoom: Math.min(map.getZoom() + 4, 16),
+            speed: 1.2,
+          });
+        });
+        markersRef.current.push(marker);
+      } else {
+        const el = createLocationPinElement({
+          name: p.name ?? "Địa điểm",
+          photoUrl: p.photoUrl,
+          checkinCount: checkinCounts[p.representativeId] ?? 0,
+        });
+        const marker = new mapboxgl.Marker({ element: el, anchor: "bottom" })
+          .setLngLat([p.lng, p.lat])
+          .addTo(map);
+        el.addEventListener("click", () =>
+          onSelectRef.current?.(p.representativeId),
+        );
+        markersRef.current.push(marker);
+      }
+    });
+  }, [points, pickable, clustered, checkinCounts]);
 
   // UC-06: hiện chấm "vị trí của bạn" + pan/zoom bản đồ về đó khi có vị trí mới.
   useEffect(() => {
@@ -210,7 +394,10 @@ export default function MapView({
     if (!userMarkerRef.current) {
       const el = document.createElement("div");
       el.className = "user-location-dot";
-      userMarkerRef.current = new mapboxgl.Marker({ element: el, anchor: "center" })
+      userMarkerRef.current = new mapboxgl.Marker({
+        element: el,
+        anchor: "center",
+      })
         .setLngLat([userLocation.lng, userLocation.lat])
         .addTo(map);
     } else {

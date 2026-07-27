@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Plus, List, Map as MapIcon } from "lucide-react";
 import { useStore } from "@/lib/store";
+import { useRemoteLocations } from "@/hooks/use-remote-locations";
 import { haversineKm } from "@/lib/geo";
 import MapView from "@/components/MapView";
 import LocationCard from "@/components/LocationCard";
@@ -11,17 +12,20 @@ import BottomTabBar from "@/components/BottomTabBar";
 import LocateMeButton from "@/components/LocateMeButton";
 
 export default function HomePage() {
-  const { locations } = useStore();
+  // Bản đồ/Danh sách công khai giờ đọc thẳng từ Supabase thật (chỉ đọc —
+  // xem ghi chú trong lib/use-remote-locations.ts). Check-in (UC-07) và
+  // Định vị tôi (UC-06) vẫn dùng mock store client-side như trước, hoạt
+  // động bình thường trên id thật vì chỉ cần locationId dạng string.
+  const { getActiveCheckinCount } = useStore();
+  const { locations: approved, loading, error } = useRemoteLocations();
   const router = useRouter();
   const [tab, setTab] = useState<"map" | "list">("map");
   const [query, setQuery] = useState("");
   // UC-06: vị trí hiện tại — chỉ giữ tạm trong state client, không lưu Supabase.
-  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
-
-  const approved = useMemo(
-    () => locations.filter((l) => l.status === "approved"),
-    [locations],
-  );
+  const [userLocation, setUserLocation] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -40,6 +44,17 @@ export default function HomePage() {
       (a, b) => haversineKm(userLocation, a) - haversineKm(userLocation, b),
     );
   }, [approved, query, userLocation]);
+
+  // UC-07: locationId -> số người đang check-in (ẩn danh), cho badge trên
+  // marker/thẻ danh sách. Phụ thuộc getActiveCheckinCount để tự tính lại
+  // khi store.checkIns đổi (xem lib/store.tsx).
+  const checkinCounts = useMemo(
+    () =>
+      Object.fromEntries(
+        filtered.map((l) => [l.id, getActiveCheckinCount(l.id)]),
+      ),
+    [filtered, getActiveCheckinCount],
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -86,13 +101,22 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="relative min-h-0 flex-1 px-4 py-3">
+      {error && (
+        <p className="mx-4 mt-2 rounded-xl2 border border-danger/30 bg-danger/10 px-3 py-2 text-[11.5px] font-medium text-danger">
+          Không tải được địa điểm từ Supabase: {error}
+        </p>
+      )}
+
+      <div className="relative min-h-0 flex-1 px-4 py-3 mt-5">
         {tab === "map" ? (
           <>
             <MapView
-              locations={filtered}
+              locations={[]}
+              clustered
+              search={query}
               onSelect={(id) => router.push(`/locations/${id}`)}
               userLocation={userLocation}
+              checkinCounts={checkinCounts}
             />
             <button
               onClick={() => router.push("/submit")}
@@ -103,7 +127,12 @@ export default function HomePage() {
           </>
         ) : (
           <div className="h-full overflow-y-auto">
-            {filtered.length === 0 && (
+            {loading && (
+              <p className="mt-8 text-center text-[12px] text-ink-mute">
+                Đang tải địa điểm...
+              </p>
+            )}
+            {!loading && filtered.length === 0 && (
               <p className="mt-8 text-center text-[12px] text-ink-mute">
                 {userLocation && !query
                   ? "Địa điểm gần bạn hiện chưa có dữ liệu ở khu vực này."
@@ -114,7 +143,10 @@ export default function HomePage() {
               <LocationCard
                 key={loc.id}
                 location={loc}
-                distanceKm={userLocation ? haversineKm(userLocation, loc) : undefined}
+                distanceKm={
+                  userLocation ? haversineKm(userLocation, loc) : undefined
+                }
+                checkinCount={checkinCounts[loc.id]}
               />
             ))}
           </div>
