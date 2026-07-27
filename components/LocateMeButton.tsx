@@ -1,76 +1,41 @@
 "use client";
 
-import { useState } from "react";
-import { LocateFixed, Loader2 } from "lucide-react";
+import { Loader2, LocateFixed } from "lucide-react";
 
 interface LocateMeButtonProps {
-  /** Gọi khi lấy được vị trí thành công. */
-  onLocate: (pos: { lat: number; lng: number }) => void;
   /** Đang có vị trí hiện tại hay chưa — dùng để đổi màu icon. */
   active: boolean;
+  /** Đang trong quá trình gọi geolocation (từ useUserLocation). */
+  locating: boolean;
+  /** Bấm nút — component cha (dùng useUserLocation) quyết định hỏi lại modal hay refresh vị trí. */
+  onClick: () => void;
+  /** Modal xin quyền đang hiện hay không (điều khiển từ useUserLocation). */
+  showConsent: boolean;
+  onAgree: () => void;
+  onDismiss: () => void;
+  /** Toast lỗi/ghi chú, nếu có (điều khiển từ useUserLocation). */
+  toast: string | null;
 }
 
-// UC-06: Xem vị trí hiện tại & địa điểm gần tôi.
-// Quyết định đã chốt: kích hoạt qua nút riêng (không tự xin quyền khi vào
-// màn), có modal giải thích trước khi trigger permission prompt của trình
-// duyệt, KHÔNG lưu vị trí lên server — chỉ truyền lên component cha qua
-// onLocate để giữ tạm trong state.
-export default function LocateMeButton({ onLocate, active }: LocateMeButtonProps) {
-  const [showConsent, setShowConsent] = useState(false);
-  const [hasConsented, setHasConsented] = useState(false);
-  const [locating, setLocating] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 3500);
-  };
-
-  const runGeolocation = () => {
-    if (!("geolocation" in navigator)) {
-      showToast("Trình duyệt này không hỗ trợ định vị.");
-      return;
-    }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocating(false);
-        onLocate({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-      },
-      (err) => {
-        setLocating(false);
-        if (err.code === err.PERMISSION_DENIED) {
-          showToast(
-            "Bạn đã từ chối quyền vị trí. Bạn có thể bật lại trong cài đặt trình duyệt.",
-          );
-        } else {
-          showToast("Không lấy được vị trí. Vui lòng thử lại.");
-        }
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
-    );
-  };
-
-  const handleClick = () => {
-    if (locating) return;
-    if (!hasConsented) {
-      setShowConsent(true);
-      return;
-    }
-    runGeolocation();
-  };
-
-  const handleAgree = () => {
-    setHasConsented(true);
-    setShowConsent(false);
-    runGeolocation();
-  };
-
+// UC-06: nút "Định vị tôi" — thuần hiển thị, không tự giữ state/localStorage
+// nữa. Toàn bộ logic (hỏi quyền 1 lần, tự định vị khi mở app, lưu consent)
+// đã chuyển vào hooks/use-user-location.ts để trang cha (Bản đồ) có thể
+// hoãn việc mount MapView cho tới khi có vị trí ban đầu — tránh hiện tượng
+// bản đồ vẽ tạm ở center mặc định rồi mới bay tới vị trí thật.
+export default function LocateMeButton({
+  active,
+  locating,
+  onClick,
+  showConsent,
+  onAgree,
+  onDismiss,
+  toast,
+}: LocateMeButtonProps) {
   return (
     <>
       <button
         type="button"
-        onClick={handleClick}
+        onClick={onClick}
         disabled={locating}
         aria-label="Định vị tôi"
         className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full border transition active:scale-95 disabled:opacity-60 ${
@@ -96,16 +61,18 @@ export default function LocateMeButton({ onLocate, active }: LocateMeButtonProps
               Breaking Map VN dùng vị trí của bạn để hiện chấm vị trí trên bản
               đồ và sắp xếp các địa điểm gần bạn nhất. Vị trí{" "}
               <b className="text-ink">không được lưu trữ</b> trên máy chủ.
+              Chúng tôi chỉ hỏi quyền này một lần trên máy này — bạn có thể đổi
+              ý bất cứ lúc nào bằng cách bấm lại nút định vị.
             </p>
             <div className="flex gap-2">
               <button
-                onClick={() => setShowConsent(false)}
+                onClick={onDismiss}
                 className="h-10 flex-1 rounded-xl2 border border-border text-[12.5px] font-bold text-ink-mute"
               >
                 Để sau
               </button>
               <button
-                onClick={handleAgree}
+                onClick={onAgree}
                 className="h-10 flex-1 rounded-xl2 bg-accent text-[12.5px] font-bold text-white"
               >
                 Đồng ý
